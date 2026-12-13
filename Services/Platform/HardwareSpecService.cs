@@ -1,12 +1,11 @@
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Windows.Media;
 
 namespace Zapret2UI.Services.Platform;
 
 /// <summary>
-/// Evaluates system hardware specs (RAM, CPU logical cores, WPF Direct3D rendering tier)
+/// Evaluates system hardware specs (RAM, CPU logical cores)
 /// to detect if the machine is a low-spec / weak computer.
 /// </summary>
 public static class HardwareSpecService
@@ -35,15 +34,11 @@ public static class HardwareSpecService
             long totalRamMb = GetTotalPhysicalMemoryMb();
             if (totalRamMb is > 0 and <= 6144) return true; // <= 6 GB RAM
 
-            // 3. Check WPF Hardware Graphics Acceleration Tier
-            // Tier 0 (0x00000000): Software only (no hardware acceleration)
-            // Tier 1 (0x00010000): Partial acceleration (DirectX 7-9 era, legacy integrated graphics)
-            // Tier 2 (0x00020000): Full hardware acceleration (DirectX 9.0c+ with Pixel Shader 2.0+)
-            int renderingTier = RenderCapability.Tier >> 16;
-            if (renderingTier < 2) return true;
-
-            // 4. Budget quad-core with low RAM and Tier 1 GPU
-            if (cores <= 4 && totalRamMb <= 8192 && renderingTier < 2) return true;
+            // The GPU tier is deliberately NOT part of this. RenderCapability.Tier is filled in by WPF's
+            // render thread once it has looked at the device; read from the view model's constructor —
+            // before any window — it came back below 2 and flagged a 12-thread, 16 GB, RTX 3050 PC as weak.
+            // A machine without usable graphics is handled by MainWindow.Render.cs anyway: it stays in
+            // software rendering with the wave throttled.
         }
         catch { }
 
@@ -52,17 +47,12 @@ public static class HardwareSpecService
 
     public static string GetHardwareSummary()
     {
+        // No GPU tier here: reading RenderCapability.Tier makes WPF bring up Direct3D (~22 MB, measured),
+        // which in lite mode — software rendering — would be loaded just to print a line.
         int cores = Environment.ProcessorCount;
         long ramMb = GetTotalPhysicalMemoryMb();
-        int tier = RenderCapability.Tier >> 16;
         string ramStr = ramMb > 0 ? $"{Math.Round(ramMb / 1024.0, 1)} ГБ" : "N/A";
-        string tierDesc = tier switch
-        {
-            0 => "Tier 0 (без ускорения)",
-            1 => "Tier 1 (базовое)",
-            _ => "Tier 2 (полное)"
-        };
-        return $"{cores} ядер, {ramStr} ОЗУ, Видеокарта: {tierDesc}";
+        return $"{cores} ядер, {ramStr} ОЗУ";
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]

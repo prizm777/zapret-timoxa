@@ -22,11 +22,10 @@ public partial class App : Application
         base.OnStartup(e);
         if (Environment.ProcessPath is { } selfPath)
             Zapret2UI.Services.Platform.ExclusionService.Unblock(selfPath);
-        // Draw on the CPU, not through Direct3D — set before the first window, it is process-wide. MEASURED
-        // (2026-11-03, the full window after every tab): 171 → 103 MB private working set, and idle CPU with
-        // the window open lower, not higher (15.7 → 11 % of a core). The GPU path keeps device surfaces and
-        // their system-memory copies for the process lifetime; this UI is flat panels and text, which the
-        // software rasteriser draws without effort. No switch, by the owner's decision.
+        // Start on the CPU, not through Direct3D: dialogs, toasts and a launch straight into the tray never
+        // load the GPU stack. MEASURED on the original UI (2026-11-03): 171 → 103 MB private working set.
+        // The main window lifts this for itself while its animated background runs (MainWindow.Render.cs):
+        // with the full-window wave, software rendering cost ~49 % of a core.
         System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         CrashLog.Install(this);
         AwaitPreviousCopy(e.Args);

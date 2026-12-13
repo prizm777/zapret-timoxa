@@ -56,9 +56,13 @@ public partial class MainWindow : Window
         Deactivated += (_, _) => { if (_vm.IsGameModeActive) DotWaveBackground.IsPaused = true; };
         IsVisibleChanged += OnIsVisibleChanged; // repaint a window first drawn behind the logon screen
         IsVisibleChanged += (_, _) => _vm.SetRamMonitorActive(IsVisible);
+        IsVisibleChanged += (_, _) => UpdateRenderMode();
         Closing += OnClosing;
+        Closed += (_, _) => ReleaseRenderMode();
         StateChanged += OnWindowStateChanged;
+        StateChanged += (_, _) => UpdateRenderMode();
         SourceInitialized += OnSourceInitialized; // constrain borderless maximize to work area
+        SourceInitialized += (_, _) => { InitRenderMode(); UpdateRenderMode(); };
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -121,7 +125,9 @@ public partial class MainWindow : Window
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.UiScale))
+        if (e.PropertyName == nameof(MainViewModel.IsLiteMode))
+            UpdateRenderMode();
+        else if (e.PropertyName == nameof(MainViewModel.UiScale))
         {
             ApplyUiScale(_vm.UiScale);
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>

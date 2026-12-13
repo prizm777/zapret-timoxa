@@ -8,6 +8,8 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>latest</LangVersion>
+    <!-- Controls/DotWaveBackground.cs stamps the wave straight into a WriteableBitmap's back buffer. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>zapret_timosha</AssemblyName>
     <RootNamespace>Zapret2UI</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>

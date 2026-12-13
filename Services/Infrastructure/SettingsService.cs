@@ -39,7 +39,7 @@ public sealed class AppSettings
 
     /// <summary>Lite mode for weak / low-spec PCs: disables 3D particle wave background,
     /// heavy effects and non-essential visual overhead while keeping 100% bypass features.
-    /// When null, auto-detected on startup based on hardware specs (CPU cores, RAM, GPU rendering tier).</summary>
+    /// When null (never touched), off: the old hardware auto-detection misfired on nearly every PC.</summary>
     public bool? LiteMode { get; set; }
 
     /// <summary>The exe (path + version) the Defender/firewall exclusions were last applied for. The

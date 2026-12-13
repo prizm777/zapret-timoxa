@@ -167,11 +167,7 @@ internal sealed class AppShell
         if (!interactive && _window is null)
         {
             await Task.Delay(TimeSpan.FromSeconds(20));
-            if (_window is null && !_cleanedUp)
-            {
-                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
-                GameOptimizerService.TrimMemory();
-            }
+            if (_window is null && !_cleanedUp) ReleaseMemory();
         }
     }
 
@@ -225,13 +221,20 @@ internal sealed class AppShell
         // Hand the memory back now rather than at some later collection: the point of unloading is a
         // smaller process in Task Manager, and a closed window's tree is mostly large, long-lived objects
         // the GC would otherwise leave for a while. Once per trip to the tray.
-        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
-        {
-            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
-            // …and let Windows take the now-unused pages back, so Task Manager shows the small number.
-            GameOptimizerService.TrimMemory();
-        });
+        Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, ReleaseMemory);
+    }
+
+    /// <summary>
+    /// Give memory back to Windows once the window is gone. <see cref="GCCollectionMode.Aggressive"/>, not
+    /// Forced: a forced compacting collection frees the objects but the GC keeps the emptied heap regions
+    /// committed for reuse, so the process's commit (Private Bytes) barely moved; the aggressive mode also
+    /// decommits them. Then the working set is trimmed, so Task Manager shows the small number.
+    /// </summary>
+    private static void ReleaseMemory()
+    {
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        GameOptimizerService.TrimMemory();
     }
 
     // ---- tray --------------------------------------------------------------

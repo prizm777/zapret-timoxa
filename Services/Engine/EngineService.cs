@@ -68,7 +68,8 @@ public sealed partial class EngineService : IDisposable
 
     public bool IsRunning => State == EngineState.Running;
 
-    /// <summary>Memory (WorkingSet64) of the running winws2 process in bytes, or 0 if stopped.</summary>
+    /// <summary>Private working set of the running winws2 process in bytes (what Task Manager shows), or
+    /// 0 if stopped. See <see cref="ProcessMemory"/>.</summary>
     public long EngineMemoryBytes
     {
         get
@@ -77,10 +78,7 @@ public sealed partial class EngineService : IDisposable
             {
                 var proc = _proc;
                 if (proc is { HasExited: false })
-                {
-                    proc.Refresh();
-                    return proc.WorkingSet64;
-                }
+                    return ProcessMemory.PrivateWorkingSet(proc.Handle);
             }
             catch { }
             return 0;

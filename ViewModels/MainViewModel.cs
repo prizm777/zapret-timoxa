@@ -341,12 +341,9 @@ public sealed partial class MainViewModel : ObservableObject
     {
         try
         {
-            long appBytes = 0;
-            using (var proc = System.Diagnostics.Process.GetCurrentProcess())
-            {
-                proc.Refresh();
-                appBytes = proc.WorkingSet64;
-            }
+            // Private working set, as in Task Manager — not WorkingSet64, which also counts the pages of the
+            // exe mapped from disk (see ProcessMemory).
+            long appBytes = ProcessMemory.Self();
 
             long engineBytes = _engine.EngineMemoryBytes;
             long totalBytes = appBytes + engineBytes;

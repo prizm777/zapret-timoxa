@@ -162,13 +162,16 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Lite mode for weak / low-spec PCs: disables 3D particle wave background,
-    /// heavy effects and non-essential visual overhead while keeping 100% bypass features.</summary>
+    /// heavy effects and non-essential visual overhead while keeping 100% bypass features.
+    /// Off unless the user turns it on — it used to default to <see cref="IsLowSpecDetected"/>, which
+    /// read the GPU tier before WPF had measured it (below 2 at that point) and so switched lite mode on for
+    /// nearly everyone. The «weak PC» badge in Settings remains as a hint.</summary>
     public bool LiteMode
     {
-        get => Settings.LiteMode ?? IsLowSpecDetected;
+        get => Settings.LiteMode ?? false;
         set
         {
-            if (value == (Settings.LiteMode ?? IsLowSpecDetected)) return;
+            if (value == (Settings.LiteMode ?? false)) return;
             Settings.LiteMode = value;
             _settingsSvc.Save();
             ApplyLiteMode(value);

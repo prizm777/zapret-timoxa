@@ -185,7 +185,7 @@
             </Grid.RowDefinitions>
 
             <!-- ============ Animated 3D white dot wave background ============ -->
-            <ctl:DotWaveBackground Grid.RowSpan="2"
+            <ctl:DotWaveBackground x:Name="Wave" Grid.RowSpan="2"
                                     Visibility="{Binding IsLiteMode, Converter={StaticResource BoolToVis}, ConverterParameter=invert}"/>
 
             <!-- ============ Caption bar ============ -->
