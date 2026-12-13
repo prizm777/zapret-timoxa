@@ -13,7 +13,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
-    <Version>1.4.0</Version>
+    <Version>2.0.0</Version>
     <Product>zapret_timosha</Product>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <!-- Self-contained single-file publish so the user needs nothing installed -->
@@ -37,7 +37,24 @@
     <EnableComHosting>false</EnableComHosting>
     <!-- WPF handles DPI via app.manifest; silence the WinForms-only DPI analyzer -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <!-- There are no external NuGet packages at all (only the BCL + WPF/WinForms that ship with .NET),
+         so NuGet's vulnerability audit has nothing to look at — yet it still tries to fetch the
+         nuget.org vulnerability index on every restore and warns NU1900 when that fetch fails (a
+         blocked or flaky nuget.org, common on the networks this app is built for). Disable the audit
+         rather than let an unrelated network hiccup print a warning on every build. Re-enable it if a
+         PackageReference is ever added. -->
+    <NuGetAudit>false</NuGetAudit>
+    <!-- Workstation GC without the background (concurrent) collector: one thread and its bookkeeping
+         fewer, and a smaller committed heap between collections. With this app's small heap a blocking
+         gen-2 pass takes a few milliseconds, so the UI does not notice. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The update-logic tests are a separate project (tests/UpdateCore.Tests) that runs on any OS. -->
+    <Compile Remove="tests/**" />
+    <None Remove="tests/**" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- WinForms is only used for the tray NotifyIcon; avoid the global using
@@ -50,12 +67,6 @@
     <!-- The protocol/parsing types worth testing (TgProxyProto, MsgSplitter, CfProxyBalancer) are
          internal by design — this opens them to the test assembly only, and ships nothing extra. -->
     <InternalsVisibleTo Include="Zapret2UI.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- Color-emoji rendering for WPF (WPF can't draw color emoji natively).
-         Provides emoji:TextBlock / emoji:RichTextBox with the bundled Twemoji font. -->
-    <PackageReference Include="Emoji.Wpf" Version="0.3.4" />
   </ItemGroup>
 
   <ItemGroup>
@@ -84,6 +95,16 @@
          with LICENSE.txt alongside. -->
     <EmbeddedResource Include="Assets\usque\usque.exe" LogicalName="Zapret2UI.usque.usque.exe" />
     <EmbeddedResource Include="Assets\usque\LICENSE.txt" LogicalName="Zapret2UI.usque.LICENSE.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Fake packets from Flowseal/zapret-discord-youtube (commit 176f56dc, 2026-10-20), MIT, LICENSE.txt
+         alongside. Not in the zapret2 release, so they ride in our exe and are unpacked next to the
+         engine's own files/ (FlowsealBlobs). ClientHellos signed with Russian names the TSPU leaves alone
+         (sferum.ru, 5ka.ru, 4pda.to, a mail.ru subdomain) and a STUN packet Flowseal sends as a TLS fake.
+         Their tls_clienthello_max_ru.bin is NOT here: it carries SNI www.onetrust.com, not max.ru. -->
+    <EmbeddedResource Include="Assets\flowseal\*.bin" LogicalName="Zapret2UI.flowseal.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\flowseal\LICENSE.txt" LogicalName="Zapret2UI.flowseal.LICENSE.txt" />
   </ItemGroup>
 
   <ItemGroup>

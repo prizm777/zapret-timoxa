@@ -1,0 +1,99 @@
+# Publishes a release whenever <Version> in ZapretUI.csproj is raised on main.
+#
+# How to ship an update:
+#   1. raise <Version> in ZapretUI.csproj (e.g. 2.0.0 -> 2.0.1),
+#   2. push to main (or merge a pull request into it).
+# This workflow builds the single-file exe on Windows and publishes release v<Version> with:
+#   zapret_timosha-v<Version>.zip  — what the app downloads (about 2.5x smaller than the exe)
+#   zapret_timosha.exe             — for a manual download
+#   SHA256SUMS.txt                 — checksums; the app refuses an update that does not match
+# Every running copy checks for a new release at start and every 6 hours, and offers «Обновить».
+# A push that does not change the version publishes nothing. Run it by hand from the Actions tab too.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: ver
+        shell: pwsh
+        run: |
+          [xml]$proj = Get-Content ZapretUI.csproj
+          $v = ($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1).Trim()
+          if (-not $v) { throw "No <Version> in ZapretUI.csproj" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "tag=v$v" >> $env:GITHUB_OUTPUT
+
+      - name: Skip if this version is already released
+        id: exists
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "${{ steps.ver.outputs.tag }}" --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            "skip=true" >> $env:GITHUB_OUTPUT
+            Write-Host "Release ${{ steps.ver.outputs.tag }} already exists — nothing to do. Raise <Version> to publish."
+          } else {
+            "skip=false" >> $env:GITHUB_OUTPUT
+          }
+          exit 0
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.exists.outputs.skip == 'false'
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Test update logic
+        if: steps.exists.outputs.skip == 'false'
+        run: dotnet run --project tests/UpdateCore.Tests -c Release
+
+      - name: Publish
+        if: steps.exists.outputs.skip == 'false'
+        run: dotnet publish ZapretUI.csproj -c Release -o publish
+
+      - name: Package
+        if: steps.exists.outputs.skip == 'false'
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item publish/zapret_timosha.exe dist/zapret_timosha.exe
+          Compress-Archive -Path dist/zapret_timosha.exe -DestinationPath "dist/zapret_timosha-$tag.zip" -CompressionLevel Optimal
+          Push-Location dist
+          Get-ChildItem -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content -Encoding ascii SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+          Pop-Location
+
+      - name: Create release
+        if: steps.exists.outputs.skip == 'false'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          gh release create $tag `
+            "dist/zapret_timosha-$tag.zip" dist/zapret_timosha.exe dist/SHA256SUMS.txt `
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" `
+            --title "zapret_timosha $tag" --generate-notes --latest

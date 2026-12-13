@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
 using System.Text;
 using System.Text.Json.Nodes;
 using Zapret2UI.Localization;
@@ -90,28 +89,23 @@ internal sealed class MasqueRuntime : IDisposable
     /// <summary>Unpack the client if needed. Cheap to call repeatedly: a file is rewritten only when it is
     /// missing or a different size.
     ///
-    /// <para>No <c>icacls</c> lockdown. Note what that leaves open: usque is a child of this app, so it
-    /// runs with the app's own rights — administrator, because the manifest asks for it — out of a folder
-    /// the user can write to, and a replacement of the same size is not noticed here.</para></summary>
+    /// <para>usque is a child of this app and runs with its rights — administrator's — so it is unpacked
+    /// under Program Files (<see cref="AppPaths.MasqueBinDir"/>), where only administrators can replace
+    /// it. Its config, with the device key, stays in the profile.</para></summary>
     internal static void EnsureReady()
     {
         Directory.CreateDirectory(AppPaths.MasqueDir);
-        Extract(ExeResource, AppPaths.MasqueExe);
-        Extract(LicenseResource, Path.Combine(AppPaths.MasqueDir, LicenseName));
+        Directory.CreateDirectory(AppPaths.MasqueBinDir);
+        EmbeddedFile.Extract(ExeResource, AppPaths.MasqueExe);
+        EmbeddedFile.Extract(LicenseResource, Path.Combine(AppPaths.MasqueBinDir, LicenseName));
     }
 
-    /// <summary>Write an embedded binary out, skipping the copy when it is already byte-count identical.
-    /// A half-written executable would be worse than none, so it lands under a temporary name first.</summary>
-    private static void Extract(string resource, string path)
+    /// <summary>The client and its licence as unpacked before the move to Program Files. They are in our
+    /// exe, so nothing is lost by deleting them.</summary>
+    internal static void DeleteLegacyClient()
     {
-        using Stream? src = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)
-            ?? throw new FileNotFoundException($"embedded resource missing: {resource}");
-
-        if (File.Exists(path) && new FileInfo(path).Length == src.Length) return;
-
-        string tmp = path + ".new";
-        using (var dst = File.Create(tmp)) src.CopyTo(dst);
-        File.Move(tmp, path, overwrite: true);
+        SafeDelete.File(AppPaths.LegacyMasqueExe);
+        SafeDelete.File(Path.Combine(AppPaths.MasqueDir, LicenseName));
     }
 
     /// <summary>True once a device has been registered and its config is on disk.</summary>
@@ -346,19 +340,21 @@ internal sealed class MasqueRuntime : IDisposable
     }
 
     /// <summary>Kill a proxy left behind by a crash. Ours is the one running out of our own folder —
-    /// another copy of usque is somebody else's program and none of our business.</summary>
+    /// another copy of usque is somebody else's program and none of our business. «Our folder» includes
+    /// the one it was unpacked to before the move to Program Files.</summary>
     internal static void DropStaleProxy()
     {
         try
         {
-            if (!File.Exists(AppPaths.MasqueExe)) return;
+            if (!File.Exists(AppPaths.MasqueExe) && !File.Exists(AppPaths.LegacyMasqueExe)) return;
 
             foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ExeName)))
             {
                 try
                 {
-                    if (string.Equals(p.MainModule?.FileName, AppPaths.MasqueExe,
-                                      StringComparison.OrdinalIgnoreCase))
+                    string? path = p.MainModule?.FileName;
+                    if (string.Equals(path, AppPaths.MasqueExe, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(path, AppPaths.LegacyMasqueExe, StringComparison.OrdinalIgnoreCase))
                         p.Kill(entireProcessTree: true);
                 }
                 catch { /* a process we may not inspect is not ours */ }

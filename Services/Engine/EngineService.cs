@@ -218,26 +218,23 @@ public sealed partial class EngineService : IDisposable
     /// <para>The blob is declared under its own name rather than reusing the strategy's <c>tls_google</c>:
     /// this profile is appended to EVERY preset, including ones that never declared it, and since
     /// zapret2 v1.0.4 an undeclared blob silently stops the whole execution plan — no error, no bypass.
-    /// A no-op if either the list or the blob is missing.</para></summary>
+    /// A no-op if the list is missing. The blob is not checked: it ships in every zapret2 release, the
+    /// strategies reference their own blobs unchecked too, and a missing one makes winws2 say so at start
+    /// instead of this profile quietly vanishing.</para></summary>
     private static void AppendMasqueCoverage(List<string> args)
     {
         string ipset = AppPaths.IpsetFile("masque");
         string blob = Path.Combine(AppPaths.FilesDir, "fake", "tls_clienthello_www_google_com.bin");
-        if (!File.Exists(ipset) || !File.Exists(blob)) return;
+        if (!File.Exists(ipset)) return;
 
         // --blob is a GLOBAL declaration: it belongs before anything opens a profile.
         int firstProfileArg = args.FindIndex(IsProfileArg);
         if (firstProfileArg < 0) firstProfileArg = args.Count;
         args.Insert(firstProfileArg, $"--blob={MasqueBlob}:@{blob}");
 
-        args.Add("--new");
-        args.Add("--filter-tcp=443-65535");
-        args.Add("--filter-l7=tls");
-        args.Add($"--ipset={ipset}");
-        args.Add("--out-range=-d10");
-        args.Add("--payload=tls_client_hello");
-        args.Add($"--lua-desync=fake:blob={MasqueBlob}:tcp_ts=-1000:repeats=8");
-        args.Add($"--lua-desync=multisplit:pos=1,midsld:seqovl=681:seqovl_pattern={MasqueBlob}:optional");
+        AppendTlsProfile(args, $"--ipset={ipset}",
+            $"--lua-desync=fake:blob={MasqueBlob}:tcp_ts=-1000:repeats=8",
+            $"--lua-desync=multisplit:pos=1,midsld:seqovl=681:seqovl_pattern={MasqueBlob}:optional");
     }
 
     /// <summary>Name this profile declares its fake ClientHello under. Deliberately not one of the
@@ -263,14 +260,22 @@ public sealed partial class EngineService : IDisposable
     private static void AppendWarpApiCoverage(List<string> args)
     {
         string list = AppPaths.WarpApiFile;
-        if (!File.Exists(list)) return;
-        args.Add("--new");
-        args.Add("--filter-tcp=443-65535");
-        args.Add("--filter-l7=tls");
-        args.Add($"--hostlist={list}");
-        args.Add("--out-range=-d10");
-        args.Add("--payload=tls_client_hello");
-        args.Add("--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-1000:tcp_md5:repeats=4");
+        if (File.Exists(list)) AppendTlsProfile(args, $"--hostlist={list}", GatewaySafeDesync);
+    }
+
+    /// <summary>The recommended combo's gateway- and home-NAT-safe pipeline: the fake host segment dies at the
+    /// real server (negative timestamp, unkeyed TCP-MD5) while the real ClientHello arrives intact, so it is
+    /// transparent on an uncensored network. Used by the always-on coverage profiles.</summary>
+    private const string GatewaySafeDesync =
+        "--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-1000:tcp_md5:repeats=4";
+
+    /// <summary>Append one TLS profile, scoped by <paramref name="scope"/> (a hostlist or an ipset), with the
+    /// head every coverage profile shares: TLS on any high port, the ClientHello only.</summary>
+    private static void AppendTlsProfile(List<string> args, string scope, params string[] desync)
+    {
+        args.AddRange(new[] { "--new", "--filter-tcp=443-65535", "--filter-l7=tls", scope,
+                              "--out-range=-d10", "--payload=tls_client_hello" });
+        args.AddRange(desync);
     }
 
     /// <summary>True for an argument that belongs to a profile rather than the global preamble. Used to
@@ -299,14 +304,7 @@ public sealed partial class EngineService : IDisposable
     private static void AppendTgProxyCoverage(List<string> args)
     {
         string fronts = AppPaths.TgProxyFrontsFile;
-        if (!File.Exists(fronts)) return;
-        args.Add("--new");
-        args.Add("--filter-tcp=443-65535");
-        args.Add("--filter-l7=tls");
-        args.Add($"--hostlist={fronts}");
-        args.Add("--out-range=-d10");
-        args.Add("--payload=tls_client_hello");
-        args.Add("--lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-1000:tcp_md5:repeats=4");
+        if (File.Exists(fronts)) AppendTlsProfile(args, $"--hostlist={fronts}", GatewaySafeDesync);
     }
 
     /// <summary>
@@ -535,6 +533,9 @@ public sealed partial class EngineService : IDisposable
 
             if (!File.Exists(AppPaths.WinwsExe))
                 throw new FileNotFoundException(Loc.T("winws2.exe не найден. Дождитесь загрузки движка."));
+
+            // Every strategy declares these blobs; winws2 refuses to start on a declared file it cannot read.
+            FlowsealBlobs.EnsureExtracted();
 
             SetState(EngineState.Starting);
 

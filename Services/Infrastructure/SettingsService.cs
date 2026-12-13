@@ -11,6 +11,11 @@ public sealed class AppSettings
     public bool Autostart { get; set; }
     public bool AutostartEngine { get; set; }   // also start the engine on launch
     public bool MinimizeToTray { get; set; } = true;
+
+    /// <summary>Close the window for real when it goes to the tray, and build it again when it is opened.
+    /// A hidden window keeps its whole visual tree and burns 3–5 % of a core (measured); a closed one costs
+    /// nothing. On by default: the price is a moment longer to open from the tray.</summary>
+    public bool UnloadWindowInTray { get; set; } = true;
     public bool StartMinimized { get; set; }
 
     /// <summary>Simple (one-click) vs Advanced (full tabs) interface. Simple by default.</summary>
@@ -36,6 +41,11 @@ public sealed class AppSettings
     /// heavy effects and non-essential visual overhead while keeping 100% bypass features.
     /// When null, auto-detected on startup based on hardware specs (CPU cores, RAM, GPU rendering tier).</summary>
     public bool? LiteMode { get; set; }
+
+    /// <summary>The exe (path + version) the Defender/firewall exclusions were last applied for. The
+    /// startup pass re-applies them only when this changes, instead of spawning several PowerShell
+    /// processes on every launch (each costs ~60–90 MB and a second or more of CPU while it runs).</summary>
+    public string? ExclusionsAppliedFor { get; set; }
 
     /// <summary>Bypass EVERY site (catch-all) vs allow-list. When false (default), only the explicit
     /// lists (YouTube/Discord) + your custom targets/hostlists are desynced — like Flowseal,
@@ -104,20 +114,54 @@ public sealed class AppSettings
     /// snowflake and meek, and Russian users are usually given WebTunnel.</summary>
     public string MasqueTorBridges { get; set; } = "";
 
+    /// <summary>The bridges the chain picked for itself and saw answer, best first, at most three — used
+    /// only while <see cref="MasqueTorBridges"/> is empty. Remembered so the next start tries what worked
+    /// instead of fetching and testing from scratch (see <c>BridgePool</c>).</summary>
+    public string MasqueTorAutoBridges { get; set; } = "";
+
     /// <summary>One exit address to come out of every time, instead of a fresh draw from the country per
     /// circuit. Empty means the country, which is what every version before this did. Pinned by ADDRESS
     /// rather than by fingerprint because the address is what decides the WARP exit — and because big
     /// operators run several relays behind one address, so the pin survives one of them going down.</summary>
     public string MasqueTorExit { get; set; } = "";
 
+    /// <summary>The exit the chain pinned for itself: the Tor exit its last connection came out at, used
+    /// while <see cref="MasqueTorExit"/> is empty. Same effect as a pin of the user's — one address that
+    /// services see every time, and a second session to Cloudflare — without the measuring first.
+    /// Forgotten when Tor reports it no longer carries traffic, or when the country changes.</summary>
+    public string MasqueTorAutoExit { get; set; } = "";
+
+    /// <summary>The Cloudflare port the chain last connected on, tried first next time. Kept apart from
+    /// <see cref="MasqueConnectPort"/>: through an entrance a different port can be the one that works.</summary>
+    public int MasqueChainConnectPort { get; set; } = 443;
+
     /// <summary>Route the AI sites (see <c>AiDomains</c>) through the WARP proxy by writing a rule into
     /// Windows' own proxy setting, leaving every other site alone. Off by default.</summary>
     public bool MasqueAiRouting { get; set; }
 
-    /// <summary>The sites that rule covers, one per line. Empty means the list that ships with the app —
-    /// stored that way on purpose, so a user who never edited it keeps getting the shipped list as it
-    /// grows, and one who did keeps exactly what they typed.</summary>
+    /// <summary>Where the routed sites lived before 1.6.0, one per line, empty meaning the shipped list.
+    /// Read ONCE, to create <c>lists/hms.txt</c>, and emptied — the list is a file on the Хостлисты tab
+    /// now. Kept so an upgrade does not lose a list the user typed.</summary>
     public string MasqueAiDomains { get; set; } = "";
+
+    /// <summary>The exact text this app last wrote into <c>lists/hms.txt</c> as the shipped list. While
+    /// the file still reads exactly that, nobody has touched it, and a launch replaces it with the shipped
+    /// list of the day — the promise the old empty setting made. Anything else in the file is the user's
+    /// (saved in the app or edited in Notepad alike) and is left alone. Empty when the list is theirs.
+    /// Kept across a factory reset: it describes a host list, and the reset keeps host lists.</summary>
+    public string HmsListSeeded { get; set; } = "";
+
+    /// <summary>«Весь трафик через HMS»: while the chain runs, Windows' proxy rule sends every host to it,
+    /// not only the listed sites — the local network, the exceptions and the app's own requests excepted.
+    /// Off by default, and mutually exclusive with <see cref="MasqueSystemProxy"/>: Windows holds one
+    /// rule, and two «everything» switches cannot both be true.</summary>
+    public bool HmsRouteAll { get; set; }
+
+    /// <summary>With <see cref="HmsRouteAll"/>: no direct fallback for anything when the chain stops
+    /// answering. Off by default — the owner's call: a dropped Tor then costs the user their browsing
+    /// rather than leaking, and that has to be chosen, not inherited. The listed sites are strict
+    /// either way.</summary>
+    public bool HmsRouteAllStrict { get; set; }
 
     /// <summary>Names that go PAST the chain even though the list above covers them, one per line. The
     /// only thing this can express that the list above cannot is a subdomain exception — the match is by
@@ -125,6 +169,11 @@ public sealed class AppSettings
     /// named here. Stored literally, empty included — unlike the list above, where empty means «whatever
     /// ships» — because emptying this box is the user saying they want no exceptions at all.</summary>
     public string MasqueAiBypass { get; set; } = Warp.AiDomains.BypassText;
+
+    /// <summary>The HMS tab's first-run wizard has been finished. Until then the tab IS the wizard. A
+    /// factory reset clears it on purpose: the reset puts the entrance back to «напрямую», and the
+    /// wizard is the short way back to a chain that does something.</summary>
+    public bool HmsSetupDone { get; set; }
 
     /// <summary>Windows' proxy setting as it was before <see cref="MasqueSystemProxy"/> or
     /// <see cref="MasqueAiRouting"/> pointed it at the local proxy, encoded as
@@ -225,6 +274,9 @@ public sealed class SettingsService
         // Not a preference: it is how Windows' own proxy setting gets put back. Wiping it on a reset
         // would strand the machine on a proxy that is about to stop listening.
         SystemProxyBackup = current.SystemProxyBackup,
+        // Not a preference either: it says whether lists\hms.txt is still the shipped list, and the reset
+        // keeps host lists — wiping it would freeze an untouched list at today's version.
+        HmsListSeeded = current.HmsListSeeded,
     };
 
     private void Load()

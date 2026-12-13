@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using Zapret2UI.Harness;
 using Zapret2UI.Localization;
@@ -13,13 +14,25 @@ public partial class App : Application
 {
     private SingleInstance? _instance;
 
+    /// <summary>Lives for the whole process: the view model, the tray, the window when there is one.</summary>
+    private AppShell? _shell;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         if (Environment.ProcessPath is { } selfPath)
             Zapret2UI.Services.Platform.ExclusionService.Unblock(selfPath);
+        // Draw on the CPU, not through Direct3D — set before the first window, it is process-wide. MEASURED
+        // (2026-11-03, the full window after every tab): 171 → 103 MB private working set, and idle CPU with
+        // the window open lower, not higher (15.7 → 11 % of a core). The GPU path keeps device surfaces and
+        // their system-memory copies for the process lifetime; this UI is flat panels and text, which the
+        // software rasteriser draws without effort. No switch, by the owner's decision.
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         CrashLog.Install(this);
         AwaitPreviousCopy(e.Args);
+        bool afterUpdate = CommandLine.Has(e.Args, "--after-update");
+        if (Environment.ProcessPath is { } selfExe)
+            AppUpdateCore.CleanupAfterUpdate(selfExe);   // the previous version's exe (.old), a stray .new
         InitLanguage(e.Args);
 
         // Deliberately before the single-instance claim below: the headless modes are one-shots that
@@ -42,10 +55,13 @@ public partial class App : Application
 
         try
         {
-            var window = new MainWindow();
-            MainWindow = window;
+            _shell = new AppShell();
             // --tray is the logon task (AutostartService): that launch never shows the window.
-            window.Launch(inTray: CommandLine.Has(e.Args, "--tray"));
+            // --start-engine and --after-update come from ApplyUpdateAndRestart: bring the bypass back up
+            // if it was running before the update, and say which version is now installed.
+            _shell.Launch(inTray: CommandLine.Has(e.Args, "--tray"),
+                          startEngine: CommandLine.Has(e.Args, "--start-engine"),
+                          afterUpdate: afterUpdate);
         }
         catch (Exception ex)
         {
@@ -59,7 +75,7 @@ public partial class App : Application
     /// <summary>A later launch asked the copy already running to come to the front. Marshalled onto the
     /// UI thread: the signal arrives on the single-instance watcher thread.</summary>
     private void SurfaceExistingWindow() =>
-        Dispatcher.BeginInvoke(() => (MainWindow as Views.MainWindow)?.SurfaceWindow());
+        Dispatcher.BeginInvoke(() => _shell?.SurfaceWindow());
 
     protected override void OnExit(ExitEventArgs e)
     {
@@ -91,6 +107,39 @@ public partial class App : Application
     }
 
     /// <summary>
+    /// Finish an app update: put the verified new exe (<paramref name="newExe"/>, prepared by
+    /// <see cref="AppSelfUpdater.PrepareAsync"/>) in place of the running one, start it, and quit through
+    /// the shell so the engine, WARP and Tor are stopped the normal way. The new copy waits for this one
+    /// to exit (<c>--awaitpid</c>) and deletes the old file. If it cannot be started, the old exe is put
+    /// back and the exception is rethrown — the user keeps a working program.
+    /// </summary>
+    public static void ApplyUpdateAndRestart(string newExe, bool startEngine, bool showWindow)
+    {
+        string exe = Environment.ProcessPath ?? throw new InvalidOperationException("Не удалось определить путь программы.");
+        AppUpdateCore.SwapExecutable(exe, newExe);
+        try
+        {
+            var args = "--awaitpid " + Environment.ProcessId + " --after-update";
+            if (startEngine) args += " --start-engine";
+            if (!showWindow) args += " --tray";
+            Process.Start(new ProcessStartInfo(exe)
+            {
+                UseShellExecute = false,   // inherit our elevated token: no second UAC prompt
+                Arguments = args,
+                WorkingDirectory = Path.GetDirectoryName(exe) ?? "",
+            });
+        }
+        catch
+        {
+            try { AppUpdateCore.RollBack(exe); } catch (Exception ex) { CrashLog.Write(ex); }
+            throw;
+        }
+
+        if (Current is App { _shell: { } shell }) shell.Exit();
+        else Current.Shutdown(0);
+    }
+
+    /// <summary>
     /// The relaunch gate (see <see cref="RelaunchSelf"/>): a copy started by the language switch carries
     /// <c>--awaitpid &lt;old&gt;</c> and waits for the previous copy to exit, so the single-instance mutex
     /// is free by the time it is claimed. Not a mode of its own — it just holds, then falls through to a
@@ -100,7 +149,8 @@ public partial class App : Application
     {
         if (!CommandLine.TryValue(args, "--awaitpid", "", out string pid) || !int.TryParse(pid, out int id))
             return;
-        try { using var prev = Process.GetProcessById(id); prev.WaitForExit(5000); }
+        // Up to 30 s: after an update the previous copy first stops the engine, WARP and Tor.
+        try { using var prev = Process.GetProcessById(id); prev.WaitForExit(30_000); }
         catch { /* already gone — nothing to wait for */ }
     }
 

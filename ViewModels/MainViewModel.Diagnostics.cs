@@ -388,7 +388,8 @@ public sealed partial class MainViewModel
                 return;
             }
 
-            if (!_updater.IsEngineInstalled || !_updater.IsEngineComplete || _updater.IsUpdateAvailable(latest))
+            if (!_updater.IsEngineInstalled || !_updater.IsEngineComplete || _updater.IsUpdateAvailable(latest)
+                || _updater.IsCopiedEngine)
             {
                 bool wasRunning = IsRunning;
                 if (wasRunning)
@@ -458,7 +459,7 @@ public sealed partial class MainViewModel
 
     private void DeleteHostlist()
     {
-        if (SelectedHostlist is null) return;
+        if (SelectedHostlist is null || IsEditingHmsList) return;
         if (!ConfirmDialog.Show(Loc.T("Удалить список?"),
                 Loc.T("Список доменов «{0}» будет удалён без возможности восстановления.", SelectedHostlist)))
             return;
@@ -469,6 +470,12 @@ public sealed partial class MainViewModel
 
     private void SaveHostlist()
     {
+        if (IsEditingHmsList)
+        {
+            WriteHmsList(HostlistContent);
+            AppendLog(Loc.T("Список сайтов HMS сохранён."));
+            return;
+        }
         if (SelectedHostlist is null) return;
         _hostlists.Write(SelectedHostlist, HostlistContent);
         AppendLog(Loc.T("Список «{0}» сохранён.", SelectedHostlist));
@@ -476,6 +483,13 @@ public sealed partial class MainViewModel
 
     private void AddDomain()
     {
+        if (IsEditingHmsList && !string.IsNullOrWhiteSpace(NewDomain))
+        {
+            string text = HostlistContent.TrimEnd();
+            WriteHmsList((text.Length > 0 ? text + "\n" : "") + NewDomain.Trim());
+            NewDomain = "";
+            return;
+        }
         if (SelectedHostlist is null || string.IsNullOrWhiteSpace(NewDomain)) return;
         _hostlists.AddDomain(SelectedHostlist, NewDomain);
         HostlistContent = _hostlists.Read(SelectedHostlist);
@@ -514,6 +528,7 @@ public sealed partial class MainViewModel
     /// <summary>Stop everything and release resources on application exit.</summary>
     public void Shutdown()
     {
+        try { _appUpdateLoopCts?.Cancel(); } catch { }
         try { _diagCts?.Cancel(); } catch { }
         try { _dpiCts?.Cancel(); } catch { }
         try { _autoCts?.Cancel(); } catch { }
