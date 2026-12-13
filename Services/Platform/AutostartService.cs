@@ -36,9 +36,12 @@ public sealed class AutostartService
     public bool Enable()
     {
         if (!IsSupported || ExePath is null) return false;
-        string xmlFile = Path.Combine(AppPaths.TempDir, "autostart-task.xml");
+        // Under Program Files: the XML names the program the task starts with the highest rights, and in
+        // the profile it could be rewritten between our write and schtasks reading it.
+        string xmlFile = Path.Combine(AppPaths.BinTempDir, "autostart-task.xml");
         try
         {
+            AppPaths.EnsureBinCreated();
             AppPaths.EnsureCreated();
             // Clean up old legacy task if present
             try { RunSchtasks($"/Delete /TN \"{LegacyTaskName}\" /F"); } catch { }

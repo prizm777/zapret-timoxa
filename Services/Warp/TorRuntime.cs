@@ -66,11 +66,10 @@ internal sealed class TorRuntime : IDisposable
         ("data/geoip6", AppPaths.TorGeoIp6File),
     };
 
-    /// <summary>Everything in the torrc is a path RELATIVE to the folder tor runs in. Verified rather
-    /// than assumed: a Windows account whose profile has a space in it («C:\Users\John Doe\…») is
-    /// ordinary, and tor's own parser for <c>ClientTransportPlugin</c> splits on spaces without
-    /// honouring quotes — an absolute path there would break for those users and nobody else, which is
-    /// the worst kind of bug to ship.</summary>
+    /// <summary>The program paths in the torrc are RELATIVE to the folder tor runs in. Verified rather
+    /// than assumed: tor's own parser for <c>ClientTransportPlugin</c> splits on spaces without
+    /// honouring quotes, and tor runs from «C:\Program Files\…» — an absolute path there would break for
+    /// everyone. Only <c>DataDirectory</c> is absolute, quoted (see <see cref="TorrcQuote"/>).</summary>
     private const string TorrcName = "torrc";
 
     // ---- state -------------------------------------------------------------
@@ -85,10 +84,36 @@ internal sealed class TorRuntime : IDisposable
     private long _lastProgress;
     private bool _stalled;
 
+    /// <summary>When this launch started, and whether tor has complained it cannot get through — the two
+    /// halves of telling «no bridge answers at all» from «slow» (see <see cref="IsUnreachable"/>).</summary>
+    private long _launchedAt;
+    private bool _problemSeen;
+
     /// <summary>The country and bridges the running tor was started with, so a second request for the
     /// same thing reuses it. The transport sweep asks once per attempt, and bootstrapping again for each
     /// of them would turn a few seconds into a few minutes.</summary>
     private string _options = "";
+
+    /// <summary>The bridge lines the running tor was given, and the fingerprints its log said it reached
+    /// — fresh off the network, or out of its cache — in the order it said so. See
+    /// <see cref="BridgePool"/> for why the log is the test.</summary>
+    private List<string> _launched = new();
+    private readonly List<string> _freshBridges = new();
+    private readonly List<string> _cachedBridges = new();
+
+    /// <summary>The bridges of the current run that tor reached, best first, at most
+    /// <see cref="BridgePool.Keep"/>.</summary>
+    internal IReadOnlyList<string> AnsweredBridges
+    {
+        get
+        {
+            lock (_lock) return BridgePool.Answered(_launched, _freshBridges.ToList(), _cachedBridges.ToList());
+        }
+    }
+
+    /// <summary>True when the last start failed because tor never finished bootstrapping — the failure
+    /// that bridges cause and fresh bridges can mend — rather than for any other reason.</summary>
+    internal bool BootstrapFailed { get; private set; }
 
     /// <summary>Every line tor writes, for the journal.</summary>
     public event Action<string>? LogLine;
@@ -147,7 +172,9 @@ internal sealed class TorRuntime : IDisposable
         if (IsInstalled) return WarpResult.Success("");
 
         AppPaths.EnsureCreated();
-        string archive = Path.Combine(AppPaths.TempDir, ArchiveName);
+        AppPaths.EnsureBinCreated();
+        // Under Program Files, so the archive cannot be swapped between its checksum and the unpacking.
+        string archive = Path.Combine(AppPaths.BinTempDir, ArchiveName);
 
         try
         {
@@ -163,7 +190,7 @@ internal sealed class TorRuntime : IDisposable
             string actual = await Task.Run(() => Sha256(archive), ct).ConfigureAwait(false);
             if (!string.Equals(actual, ArchiveSha256, StringComparison.OrdinalIgnoreCase))
             {
-                TryDelete(archive);
+                SafeDelete.File(archive);
                 return WarpResult.Fail(Loc.T(
                     "Скачанный Tor не совпал с контрольной суммой — файл удалён, ничего не установлено. "
                     + "Повторите попытку позже."));
@@ -179,12 +206,19 @@ internal sealed class TorRuntime : IDisposable
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
+            // First run after the move to Program Files with no way to download: the bundle unpacked
+            // before the move is still in the profile — carry it over rather than fail.
+            if (AdoptLegacyBundle())
+            {
+                Log(Loc.T("[tor] скачать не удалось ({0}) — перенесён бандл из старой папки", ex.Message));
+                return WarpResult.Success("");
+            }
             return WarpResult.Fail(throughProxy.Length > 0
                 ? Loc.T("Не удалось скачать Tor даже через WARP: {0}", ex.Message)
                 : Loc.T("Не удалось скачать Tor: {0}. Сайт Tor Project в России блокируют — включите "
                         + "обход на «Главной» и попробуйте снова.", ex.Message));
         }
-        finally { TryDelete(archive); }
+        finally { SafeDelete.File(archive); }
     }
 
     private async Task DownloadAsync(HttpClient http, string path, CancellationToken ct)
@@ -214,6 +248,42 @@ internal sealed class TorRuntime : IDisposable
                 Report(Loc.T("Загрузка Tor… {0:F1}/{1:F1} МБ", done / 1_048_576.0, total / 1_048_576.0));
             }
         }
+    }
+
+    /// <summary>Where each wanted file lived before the move — the same names under the profile's tor
+    /// folder.</summary>
+    private static string LegacyPath(string target) =>
+        Path.Combine(AppPaths.LegacyTorDir, Path.GetRelativePath(AppPaths.TorDir, target));
+
+    /// <summary>Copy the pinned bundle unpacked before the move, if that is what is there. Only as
+    /// trustworthy as the profile folder was, which is why a download is always tried first.</summary>
+    private static bool AdoptLegacyBundle()
+    {
+        try
+        {
+            string version = Path.Combine(AppPaths.LegacyTorDir, "installed_version.txt");
+            if (!File.Exists(version)
+                || !string.Equals(File.ReadAllText(version).Trim(), Version, StringComparison.OrdinalIgnoreCase)
+                || Wanted.Any(w => !File.Exists(LegacyPath(w.Target))))
+                return false;
+
+            Directory.CreateDirectory(AppPaths.TorTransportDir);
+            foreach (var (_, target) in Wanted) File.Copy(LegacyPath(target), target, overwrite: true);
+            File.WriteAllText(AppPaths.TorVersionFile, Version);
+            return IsInstalled;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Remove the pre-move programs from the profile once the bundle is in its new place.
+    /// <c>data</c> stays: it is where tor keeps its state now as before.</summary>
+    internal static void DeleteLegacyBundle()
+    {
+        if (!IsInstalled) return;
+        foreach (var (_, target) in Wanted) SafeDelete.File(LegacyPath(target));
+        SafeDelete.File(Path.Combine(AppPaths.LegacyTorDir, TorrcName));
+        SafeDelete.File(Path.Combine(AppPaths.LegacyTorDir, "installed_version.txt"));
+        SafeDelete.Directory(Path.Combine(AppPaths.LegacyTorDir, "pt"));
     }
 
     /// <summary>Pull the five files we need straight out of the .tar.gz — no shelling out, no temporary
@@ -325,6 +395,7 @@ internal sealed class TorRuntime : IDisposable
                                                string pin, CancellationToken ct)
     {
         Stop();
+        BootstrapFailed = false;
 
         List<string> bridges = ParseBridges(bridgesText);
         string ptConfig = ReadPtConfig();
@@ -367,8 +438,13 @@ internal sealed class TorRuntime : IDisposable
             _bootstrapped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _progress = 0;
             _stalled = false;
+            _problemSeen = false;
+            _launched = bridges;
+            _freshBridges.Clear();
+            _cachedBridges.Clear();
         }
         Interlocked.Exchange(ref _lastProgress, Environment.TickCount64);
+        Interlocked.Exchange(ref _launchedAt, Environment.TickCount64);
 
         try
         {
@@ -405,6 +481,7 @@ internal sealed class TorRuntime : IDisposable
         }
 
         lock (_lock) _stalled = stalled;
+        BootstrapFailed = true;
         int reached = Interlocked.CompareExchange(ref _progress, 0, 0);
         Stop();
         return WarpResult.Fail(bridges.Count > 0
@@ -447,7 +524,8 @@ internal sealed class TorRuntime : IDisposable
     /// a copy somewhere else is the user's own Tor Browser and none of our business.</summary>
     internal static void DropStale()
     {
-        foreach (string exe in new[] { AppPaths.TorExe, AppPaths.TorTransportExe })
+        foreach (string exe in new[] { AppPaths.TorExe, AppPaths.TorTransportExe,
+                                       LegacyPath(AppPaths.TorExe), LegacyPath(AppPaths.TorTransportExe) })
         {
             try
             {
@@ -481,8 +559,9 @@ internal sealed class TorRuntime : IDisposable
         var lines = new List<string>
         {
             "SocksPort 127.0.0.1:" + socksPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            // Relative to the working directory on purpose — see TorrcName.
-            "DataDirectory data",
+            // The one absolute path: tor's state is data and stays in the profile, while tor runs from
+            // Program Files (see AppPaths.TorDir).
+            "DataDirectory " + TorrcQuote(AppPaths.TorDataDir),
             "GeoIPFile geoip",
             "GeoIPv6File geoip6",
             "Log notice stdout",
@@ -511,6 +590,13 @@ internal sealed class TorRuntime : IDisposable
 
         return string.Join("\n", lines) + "\n";
     }
+
+    /// <summary>A path as a torrc value: quoted, with <c>\</c> and <c>"</c> escaped. Verified on tor
+    /// 0.4.9 — unquoted, a <c>#</c> anywhere in the path (an account named «C#dev») starts a comment and
+    /// tor silently puts its state somewhere else; quoted, spaces and <c>#</c> both survive.</summary>
+    internal static string TorrcQuote(string path) =>
+        "\"" + path.Replace("\\", "\\\\", StringComparison.Ordinal)
+                   .Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
 
     /// <summary>Two ASCII letters or nothing. This string goes straight into the torrc between braces,
     /// so «anything else» is not a country and does not belong in a config file.</summary>
@@ -643,12 +729,41 @@ internal sealed class TorRuntime : IDisposable
 
             if (Environment.TickCount64 - Interlocked.Read(ref _lastProgress) > StallMs)
                 return (false, true);
+
+            // Not a stall but a wall: nothing got through, so starting the same bridges again is the one
+            // thing that cannot help. Reported as not stalled, which skips that second launch and hands the
+            // caller the failure at once — for picked bridges, the cue to fetch fresh ones.
+            bool problem;
+            lock (_lock) problem = _problemSeen;
+            if (IsUnreachable(Interlocked.CompareExchange(ref _progress, 0, 0),
+                              Environment.TickCount64 - Interlocked.Read(ref _launchedAt), problem))
+            {
+                Log(Loc.T("[tor] за {0} с не прошло ни одно рукопожатие с мостом — попытка прекращена",
+                          UnreachableMs / 1000));
+                return (false, false);
+            }
         }
         return (false, false);
     }
 
     /// <summary>How long tor may sit on the same percentage before the attempt counts as dead.</summary>
     private const int StallMs = 75_000;
+
+    /// <summary>How long a launch may go without one finished handshake while tor complains.</summary>
+    internal const int UnreachableMs = 30_000;
+
+    /// <summary>Tor's «handshake_done»: the first point at which SOME bridge or relay has answered.</summary>
+    internal const int HandshakeDone = 15;
+
+    /// <summary>True when a launch has had long enough and no bridge has answered at all.
+    ///
+    /// <para>MEASURED, Phase 0: on bridges that work, tor passes «handshake_done» (15%) within 5 seconds
+    /// (r2: 10% at 4.3 s, 15% at 5.0 s). On relays the network cut by protocol it sat below it with
+    /// «Problem bootstrapping … TLS_ERROR» repeating, and only the 75-second stall rule ended it — plus a
+    /// second launch of the same dead set. Thirty seconds leaves a slow WebTunnel six times the healthy
+    /// margin; requiring tor's own complaint keeps a quiet, merely slow start from being cut.</para></summary>
+    internal static bool IsUnreachable(int progress, long elapsedMs, bool problemSeen) =>
+        problemSeen && progress < HandshakeDone && elapsedMs > UnreachableMs;
 
     private static readonly Regex BootstrapPercent =
         new(@"Bootstrapped (\d{1,3})%", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -668,6 +783,18 @@ internal sealed class TorRuntime : IDisposable
                 Report(Loc.T("Tor подключается… {0}%", percent));
             }
             if (percent >= 100) _bootstrapped?.TrySetResult(true);
+        }
+        else if (text.Contains("Problem bootstrapping", StringComparison.Ordinal))
+        {
+            lock (_lock) _problemSeen = true;
+        }
+        else if (BridgePool.TryReadDescriptor(text, out string print, out bool fresh))
+        {
+            lock (_lock)
+            {
+                List<string> list = fresh ? _freshBridges : _cachedBridges;
+                if (!list.Contains(print)) list.Add(print);
+            }
         }
 
         Log("[tor] " + text);
@@ -694,10 +821,5 @@ internal sealed class TorRuntime : IDisposable
     {
         using FileStream stream = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
-    }
-
-    private static void TryDelete(string path)
-    {
-        try { if (File.Exists(path)) File.Delete(path); } catch { /* a temp file is not worth failing over */ }
     }
 }

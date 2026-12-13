@@ -25,18 +25,20 @@ internal static class ScreenshotHarness
         try
         {
             Directory.CreateDirectory(outDir);
-            var window = new MainWindow
+            // No shell: no tray icon, no startup advisories, no welcome — the harness drives the view model
+            // itself, and a window without a shell simply closes.
+            var vm = new MainViewModel();
+            var window = new MainWindow(vm, shell: null)
             {
                 WindowStartupLocation = WindowStartupLocation.Manual,
                 Left = 60, Top = 40, Width = 1280, Height = 800,
             };
             app.MainWindow = window;
             window.Show();
+            await vm.InitializeAsync();
 
-            // Let Loaded + InitializeAsync (presets/version) + the entrance animation settle.
-            await Task.Delay(4000);
-
-            var vm = (MainViewModel)window.DataContext;
+            // Let the presets/version land and the entrance animation settle.
+            await Task.Delay(3000);
 
             vm.IsSimpleMode = true;
             await SettleAndSnap(window, Path.Combine(outDir, "home-simple.png"));
@@ -53,6 +55,38 @@ internal static class ScreenshotHarness
                 vm.SelectedTabIndex = idx;
                 await SettleAndSnap(window, Path.Combine(outDir, file));
             }
+
+            // The HMS tab in its other states: the wizard step by step (it replaces the tab until finished,
+            // so the plain hms.png above cannot show it), then the finished tab with «Дополнительно» open
+            // and the step-by-step status of a connection half way through.
+            vm.SelectedTabIndex = 7;
+            vm.HmsWizardRestartCommand.Execute(null);
+            await SettleAndSnap(window, Path.Combine(outDir, "hms-wizard-1.png"));
+            vm.IngressIsTor = true;
+            for (int step = 2; step <= 4; step++)
+            {
+                vm.HmsWizardNextCommand.Execute(null);
+                await SettleAndSnap(window, Path.Combine(outDir, $"hms-wizard-{step}.png"));
+            }
+            vm.HmsWizardSkipCommand.Execute(null);
+            vm.ToggleHmsAdvancedCommand.Execute(null);
+            vm.PreviewChainStages();
+            await SettleAndSnap(window, Path.Combine(outDir, "hms-advanced.png"));
+            // The same tab at full height: «Дополнительно» opened runs well below the fold, and the
+            // bridges and the exit pin are exactly the part a normal-height shot cannot show.
+            window.Height = 1500;
+            await SettleAndSnap(window, Path.Combine(outDir, "hms-advanced-full.png"));
+            window.Height = 800;
+
+            // «Весь трафик»: the routing card in its other state, with the strict switch and its warning.
+            vm.HmsRouteAll = true;
+            await SettleAndSnap(window, Path.Combine(outDir, "hms-route-all.png"));
+            vm.HmsRouteAll = false;
+
+            // The HMS site list where it is edited: the Хостлисты tab, in its own group.
+            vm.GoToHmsListCommand.Execute(null);
+            await SettleAndSnap(window, Path.Combine(outDir, "hostlists-hms.png"));
+            vm.IsEditingHmsList = false;
 
             // Modals and dialogs get their own shots: they render ON TOP of the window, so a broken
             // style in one of them cannot be spotted in any of the tab screenshots above.

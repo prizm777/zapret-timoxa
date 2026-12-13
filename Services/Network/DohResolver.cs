@@ -23,7 +23,13 @@ public sealed class DohResolver : IDisposable
         "https://8.8.8.8/resolve",
     };
 
-    private readonly HttpClient _http = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(2) })
+    // Not through Windows' proxy setting, which may be this app's own tunnel: DoH is how the app finds
+    // its way AROUND a bad network, and it has to see that network as it is.
+    private readonly HttpClient _http = new(new SocketsHttpHandler
+    {
+        ConnectTimeout = TimeSpan.FromSeconds(2),
+        UseProxy = false,
+    })
     {
         Timeout = TimeSpan.FromSeconds(3),
     };

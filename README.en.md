@@ -66,7 +66,7 @@ This is the short version. Everything is covered in detail on the
 | [How it works](https://asterlike.github.io/zapret2UI/en/how-it-works.html) | Theory without formulas: SNI and DPI, splitting, fake packets, fooling, zapret2 versus zapret, why it is not a VPN |
 | [Quick start](https://asterlike.github.io/zapret2UI/en/quickstart.html) | Installation, first launch, selection and generation, autostart |
 | [Interface](https://asterlike.github.io/zapret2UI/en/interface.html) | Every screen with a screenshot, host lists, the Telegram proxy, all settings, files on disk |
-| [Strategies explained](https://asterlike.github.io/zapret2UI/en/strategies.html) | All nine built-in strategies line by line: what each argument does and why it is assembled that way |
+| [Strategies explained](https://asterlike.github.io/zapret2UI/en/strategies.html) | All twelve built-in strategies line by line: what each argument does and why it is assembled that way |
 | [WARP and HMS](https://asterlike.github.io/zapret2UI/en/warp.html) | Changing your address through Cloudflare, changing your country with a chain through Tor or your own proxy, bridges and the exit node |
 | [Reference](https://asterlike.github.io/zapret2UI/en/reference.html) | The `winws2` argument format: desync verbs, fooling, tokens, markers, blobs, orchestrators |
 | [Troubleshooting](https://asterlike.github.io/zapret2UI/en/troubleshooting.html) | What to try in order, engine exit codes, frequent questions |
@@ -89,6 +89,7 @@ The same material as a single file for offline reading: [manual_zapret2UI.en.md]
 - [How it works](#how-it-works)
 - [If it does not work](#if-it-does-not-work)
 - [Frequent questions](#frequent-questions)
+- [Security and antiviruses](#security-and-antiviruses)
 - [Files and removal](#files-and-removal)
 - [Building](#building)
 - [Support](#support)
@@ -114,7 +115,7 @@ The official engine manual: [manual.en.md](https://github.com/bol-van/zapret2/bl
 
 - **One-click bypass** for Discord and YouTube, with no manual configuration.
 - **A separate built-in Telegram proxy** (MTProto) that works on its own, independently of the bypass.
-- **9 ready-made bypass strategies** plus **automatic selection** of the best one plus **generation of
+- **12 ready-made bypass strategies** plus **automatic selection** of the best one plus **generation of
   a personal strategy** assembled specifically for your provider.
 - **Per-network memory**: the program remembers the working strategy for each network (home Wi-Fi,
   work, mobile internet) and turns it on by itself next time.
@@ -145,10 +146,15 @@ The official engine manual: [manual.en.md](https://github.com/bol-van/zapret2/bl
   **your own SOCKS5 proxy** — and the exit lands there too. The chain: **your browser → Zapret2UI →
   entrance (bridge → Tor, or your proxy) → Cloudflare WARP → site**; the tab draws it on the right from
   your settings. Only the listed sites take it — the shipped list is ChatGPT, Gemini and Grok, which
-  refuse by country — and everything else goes as usual. Bridges come with one button: from the Tor
-  Project and from ordinary Tor relays that answer from your network (no obfuscation, often faster). A
-  fast exit node can be measured and pinned, and then there are two connections to Cloudflare. Through
-  Tor it measured 2–6 Mbit/s — enough for a conversation.
+  refuse by country — and everything else goes as usual. The first time, the tab is a four-step wizard:
+  entrance, country, sites, "Switch on"; the program takes care of the bypass, the WARP device and the Tor
+  download itself and shows the connection step by step. The program picks bridges itself: fresh
+  ones from the Tor Project and ordinary Tor relays, handed to Tor all at once, and the ones that answered
+  are remembered and go first next time. An
+  exit node pins itself after the first connection (or, at a button, the fastest is measured), and then there are two connections to Cloudflare. Through
+  Tor it measured 2–6 Mbit/s — enough for a conversation. **All traffic** can go through the chain too:
+  the local network, the exceptions and the program's own requests go past it, and the "Never go out
+  directly" switch decides whether anything leaves from your address if it drops.
 - **Your own site lists** (host lists) and **your own targets**: any domain can be added.
 - **Autostart** at Windows logon — straight into the tray with no window and, if ticked, with the
   bypass and the Telegram proxy on; minimise to tray, quiet notifications in the corner.
@@ -199,7 +205,7 @@ the Telegram and WARP cards and the target selector; advanced adds nine tabs.
 |---|---|
 | **Главная** (Home) | The bypass toggle, the state, the target (Discord / YouTube / both), the Telegram and WARP cards, the selection and generation buttons |
 | **Стратегии** (Strategies) | The list of ready-made bypass methods and your saved ones. Select a row → "Применить" (Apply) |
-| **Хостлисты** (Host lists) | Domain lists the bypass applies to. Built-in ones refresh themselves; yours are left alone |
+| **Хостлисты** (Host lists) | Domain lists the bypass applies to. Built-in ones refresh themselves; yours are left alone. A separate group holds the site list for HMS |
 | **Диагностика** (Diagnostics) | The availability table by service, selection, generation and the DPI check |
 | **Журнал** (Journal) | Live output from the engine and the proxy. The first place to look if the bypass did not start |
 | **Telegram** | The built-in proxy: address, secret, port, autostart |
@@ -260,7 +266,7 @@ More in the documentation: [Interface → Telegram](https://asterlike.github.io/
 - **What the bypass does.** The `winws2` engine alters the first packets slightly so the DPI **does not
   recognise the site name** while the server understands everything correctly. A set of such techniques
   is what a **strategy** is.
-- **Why there are nine strategies.** Providers filter differently: a technique that punches through for
+- **Why there are twelve strategies.** Providers filter differently: a technique that punches through for
   one is useless with another. Hence selection and generation.
 - **What the bypass cannot do.** It lifts blocking **by name**. If a resource is cut off **by IP**, only
   a VPN helps (or the built-in proxy, if it is Telegram).
@@ -275,8 +281,8 @@ splitting, fake packets, fooling, and why the fake must die on the way.
 Work through the steps from the top — one of the first three almost always does it.
 
 1. **Go through the strategies by hand** (Стратегии → select → Применить), in this order:
-   `Комбо (рекомендуемый)` → `отечественный (VK)` → `ALT10` → `ALT11` → `Flowseal (multisplit)` →
-   `Flowseal ALT` → `окно (wssize)` → `адаптивный`.
+   `Комбо (рекомендуемый)` → `отечественный (VK)` → `ALT10` → `ALT11` → `ALT11 (сферум)` → `ALT12` →
+   `ALT13` → `Flowseal (multisplit)` → `Flowseal ALT` → `окно (wssize)` → `адаптивный`.
    > Discord voice "connects but nobody can be heard" — try `Discord — голос (QUIC-фейк)` separately.
 2. **Select or generate** — Диагностика → Подобрать; nothing found → Сгенерировать.
 3. **Add to exclusions** — Settings → "Добавить в исключения" (the antivirus).
@@ -297,7 +303,8 @@ site will not open" case.
 
 **The antivirus deletes `winws2.exe`, or it says the engine was not found.**
 A false positive, routine for bypass tools. Settings → "Добавить в исключения", then update the engine
-in the same place or restart the program — it will download again.
+in the same place or restart the program — it will download again. For why antiviruses complain and how
+to check the file yourself, see [Security and antiviruses](#security-and-antiviruses).
 
 **It worked and then stopped.**
 The provider updated its filters. Turn **auto-repair** on in Settings, or press "Подобрать" again.
@@ -329,21 +336,106 @@ Other questions: [Troubleshooting → Frequent questions](https://asterlike.gith
 
 ---
 
+## Security and antiviruses
+
+**In short: there is no malicious code in the program, and the antivirus detections are false
+positives.** This was confirmed by an independent static audit of the sources and of the binary
+itself: the full report lives next to this file — **[SECURITY-AUDIT.en.md](SECURITY-AUDIT.en.md)**
+(the Russian original is [SECURITY-AUDIT.md](SECURITY-AUDIT.md)). It explains where every suspicious
+detection name comes from, exactly what was examined, and how to check it yourself.
+
+**Why antiviruses complain at all.** By its very nature the program does things an antivirus is
+obliged to treat as suspicious: it runs as administrator and loads a kernel-level packet-interception
+driver (WinDivert), writes to Windows' system proxy, registers itself for autostart, and downloads and
+unpacks executable files. For a DPI-bypass application that is unavoidable — every equivalent tool does
+the same. On top of that the build is **not code-signed** and is packed into a single 185 MB file that
+contains another executable (`usque.exe`) inside it — for ML detectors that is the textbook portrait of
+a "risky" file.
+
+The most common hit is `Bkav Pro: W32.Malware.8061D98C`. The arithmetic matters here: `8061D98C` is
+the **CRC32 of the file itself**. In other words, the engine wrote "I did not like this file as a
+whole", without naming a family or a component. That is a heuristic verdict, not a virus signature.
+Similar marks from other engines — `HackTool:Win32/WinDivert`, `not-a-virus:RiskTool`, `Tool.WinDivert`,
+`Trojan:Win32/Wacatac.B!ml`, `Win32/Packed.*` — also mean "a dual-use tool" or "an ML model's
+decision", not "a virus".
+
+**How to read a VirusTotal result.** Look at the names of the detections, not their count.
+
+- **1–5 detections out of ~70** is almost always a false positive, especially when only ML engines
+  (Bkav, Cylance) and heuristics fired.
+- **Names like** `Tool.*`, `RiskTool`, `HackTool`, `not-a-virus`, `Generic`, `Siggen`, `Wacatac`,
+  `Wacapew`, `*!ml` are markers of heuristics, not of a family.
+- **Names like** `Trojan.Win32.Agent`, `Backdoor.*`, `Stealer.*`, `Ransom.*`, `Miner.*`, `Emotet` —
+  those are a reason to look into it seriously.
+- On the **Details** tab, `Signature: Not signed` explains half the detections in advance.
+
+**What the program does to the system — and all of it is reversible:**
+
+| Action | Where | Reversible |
+|---|---|---|
+| Administrator rights | the `requireAdministrator` manifest | — (needed for the driver) |
+| The engine and its files | `C:\Program Files\Zapret2UI\` | yes, by deleting the folder |
+| Your data | `%LOCALAPPDATA%\Zapret2UI\` | yes |
+| Autostart | the `Zapret2UI Autostart` scheduled task | yes, with a button in Settings |
+| Defender exclusions and firewall rules | `Add-MpPreference`, `netsh advfirewall` | yes, **only on a button press** |
+| Windows' system proxy | `HKCU\...\Internet Settings` | yes, the previous value is put back, including after a crash |
+| The WinDivert driver | installed by `winws2.exe` itself on start | yes, when the service stops |
+
+**Where the program goes on the network.** Only where it needs to download or check something:
+GitHub (`api.github.com`, `github.com` — the engine and its own updates), `torproject.org` (Tor and
+bridges), `api.cloudflareclient.com` (WARP device registration), `1.1.1.1`/`8.8.8.8` (DNS-over-HTTPS),
+`speed.cloudflare.com` (bandwidth measurement), `crt.sh` (subdomains for your targets), plus the
+diagnostic targets themselves. **There is no telemetry:** no analytics, no "beacons", no sending your
+data anywhere. The program does not read passwords, cookies, wallets or the clipboard — the clipboard is
+only written to, by the "copy" buttons.
+
+**What you should know, stated honestly in the audit:**
+
+- **Administrator rights are permanent.** The whole interface runs as admin, not only the engine: that
+  is deliberate, because the driver requires it. This raises the cost of any vulnerability — the program
+  has to be trusted as one with high privileges.
+- **The binary is not signed.** So it has no way to "prove" it is good, and antiviruses react to
+  reputation rather than to code.
+- **The "Add to exclusions" button** widens Defender's blind spot to the engine's folder. Press it only
+  if Defender really deletes `winws2.exe`, and remember that you did.
+
+**How to check it yourself (a short checklist):**
+
+1. Download the file **from the GitHub Releases page**, not from Telegram or file dumps.
+2. Compare the SHA-256 with the one shown on the release page: `Get-FileHash .\Zapret2UI.exe -Algorithm SHA256`.
+3. Run **your** hash through VirusTotal and look at the detection names (see above).
+4. `Get-AuthenticodeSignature .\Zapret2UI.exe` will show `NotSigned` — a known limitation, not a surprise.
+5. The first launch is best done on a clean virtual machine with Defender turned on.
+6. Once a month, check that Defender's exclusions contain only the program's folder:
+   `Get-MpPreference | Select -ExpandProperty ExclusionPath`.
+
+**The audit's conclusion:** the code is clean across all checked classes of threat — no data theft, no
+hidden persistence, no C2, no injections, no obfuscation, no telemetry. On the contrary: checksum
+verification of downloads is mandatory and cannot be skipped, the engine is installed in `Program Files`
+so it cannot be swapped, system settings are rolled back correctly, and the proxy listens on
+`127.0.0.1` only. The risk of using the official release is **low**. The full details, including the
+"what would be a sign of real infection" table and the audit's own limitations, are in
+**[SECURITY-AUDIT.en.md](SECURITY-AUDIT.en.md)**.
+
+---
+
 ## Files and removal
 
-The program is **portable**: it does not install into `Program Files` and barely touches the system.
-All data lives in one folder, **`%LOCALAPPDATA%\Zapret2UI\`** (to open it quickly: `Win+R` → paste the
-path → Enter).
+The program installs nothing and barely touches the system, but it keeps its files in two folders. The
+programs it runs with administrator's rights live in **`C:\Program Files\Zapret2UI\`**: only an
+administrator can write there, so nobody can quietly swap the engine. Your data lives in
+**`%LOCALAPPDATA%\Zapret2UI\`** (to open it quickly: `Win+R` → paste the path → Enter).
 
 | What | Where |
 |---|---|
-| The `winws2` engine and its files (downloaded on first launch) | `engine\` |
-| Host lists and IP lists | `lists\` |
-| Engine journals (`engine-*.log`) | `logs\` |
-| The built-in WARP client and the device key | `masque\` |
-| Tor for HMS (downloaded the first time the chain goes through Tor) | `tor\` |
-| Your strategies | `presets.json` |
-| Settings | `settings.json` |
+| The `winws2` engine and its files (downloaded on first launch) | `C:\Program Files\Zapret2UI\engine\` |
+| The WARP client `usque.exe` | `C:\Program Files\Zapret2UI\masque\` |
+| Tor for HMS (downloaded the first time the chain goes through Tor) | `C:\Program Files\Zapret2UI\tor\` |
+| Host lists and IP lists | `%LOCALAPPDATA%\Zapret2UI\lists\` |
+| Engine journals (`engine-*.log`) | `%LOCALAPPDATA%\Zapret2UI\logs\` |
+| The WARP device key | `%LOCALAPPDATA%\Zapret2UI\masque\` |
+| Tor's cache | `%LOCALAPPDATA%\Zapret2UI\tor\data\` |
+| Your strategies and settings | `%LOCALAPPDATA%\Zapret2UI\presets.json`, `settings.json` |
 
 **How to remove the program completely:**
 
@@ -352,7 +444,8 @@ path → Enter).
    off (or by hand:
    `schtasks /delete /tn "Zapret2UI Autostart" /f`).
 3. Delete `Zapret2UI.exe` itself.
-4. Delete the `%LOCALAPPDATA%\Zapret2UI\` folder — after that nothing is left of the program.
+4. Delete the `%LOCALAPPDATA%\Zapret2UI\` and `C:\Program Files\Zapret2UI\` folders (the second asks for
+   administrator's confirmation) — after that nothing is left of the program.
 
 **Windows says `WinDivert64.sys` is in use?** That is a kernel driver and it stays loaded until it is
 unloaded.
@@ -366,7 +459,7 @@ unloaded.
    ```
    > ⚠️ Specifically **`sc.exe`**, not `sc`! In PowerShell `sc` is an alias for `Set-Content`, so
    > `sc stop WinDivert` silently does nothing. (In classic `cmd.exe` plain `sc` works too.)
-3. The `engine` folder will now delete.
+3. The `C:\Program Files\Zapret2UI\engine` folder will now delete.
 
 **Simpler:** reboot and then delete the folder — the driver is configured not to load on its own, so
 after a restart the file is free.
@@ -392,8 +485,7 @@ dotnet publish ZapretUI/ZapretUI.csproj -c Release -o publish
 ```
 
 **Requirements:** Windows 10/11 x64, administrator rights (the engine loads a driver into the kernel),
-an internet connection on first launch. Built with .NET 9 and WPF; the only external dependency is
-Emoji.Wpf (colour emoji).
+an internet connection on first launch. Built with .NET 9 and WPF; the build has no external packages.
 
 ---
 
@@ -414,7 +506,8 @@ output. More in the documentation: [Support](https://asterlike.github.io/zapret2
 - [bol-van/zapret2](https://github.com/bol-van/zapret2) — the DPI-bypass engine itself (`winws2`) and
   its documentation.
 - [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) — working
-  strategies and [tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy).
+  strategies, five fake packets (MIT) and [tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy).
+- [Lucide](https://lucide.dev) — the line icons on the buttons (ISC).
 - [RaccoonLaptop/ZapretUI](https://github.com/RaccoonLaptop/ZapretUI) — the inspiration for the project.
 - [hyperion-cs/dpi-checkers](https://github.com/hyperion-cs/dpi-checkers) — the volume-limit detection
   method.

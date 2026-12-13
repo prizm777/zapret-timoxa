@@ -82,9 +82,21 @@ public sealed class DotWaveBackground : FrameworkElement
         CompositionTarget.Rendering -= OnRendering;
     }
 
+    /// <summary>The wave is redrawn at most this often. CompositionTarget.Rendering fires at the monitor's
+    /// rate (60–144 Hz), and the window is drawn on the CPU (App.OnStartup sets SoftwareOnly to save
+    /// ~70 MB of RAM), so every redraw of this full-window layer re-rasterises the window. 30 fps is
+    /// still smooth for a slow wave and halves (or better) the CPU it costs.</summary>
+    private static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(1000.0 / 30);
+    private TimeSpan _lastFrame;
+
     private void OnRendering(object? sender, EventArgs e)
     {
         if (!IsVisible || ActualWidth < 20 || ActualHeight < 20) return;
+        if (e is RenderingEventArgs re)
+        {
+            if (re.RenderingTime - _lastFrame < FrameInterval) return;
+            _lastFrame = re.RenderingTime;
+        }
 
         var now = DateTime.UtcNow;
         double dt = (now - _lastRender).TotalSeconds;

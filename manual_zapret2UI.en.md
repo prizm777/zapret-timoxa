@@ -1,4 +1,4 @@
-﻿**EN** | [RU](manual_zapret2UI.md "Читать по-русски")
+**EN** | [RU](manual_zapret2UI.md "Читать по-русски")
 
 # Zapret2UI — the full manual
 
@@ -12,7 +12,7 @@ wants to understand the program as a whole and tune it finely.
 
 > 🌐 **The same material as a website:** [asterlike.github.io/zapret2UI/en](https://asterlike.github.io/zapret2UI/en/) —
 > with search, section navigation and screenshots that open full size. It also carries a
-> [line-by-line breakdown of all nine built-in strategies](https://asterlike.github.io/zapret2UI/en/strategies.html),
+> [line-by-line breakdown of all twelve built-in strategies](https://asterlike.github.io/zapret2UI/en/strategies.html),
 > which is not in this file. This file is the offline version, as one document.
 
 > 🌐 **The program is available in Russian and English.** Switch with the **RU | EN** toggle at the top
@@ -48,8 +48,9 @@ wants to understand the program as a whole and tune it finely.
 16. [Updates](#16-updates)
 17. [Files and folders on disk](#17-files-and-folders-on-disk)
 18. [Troubleshooting and error codes](#18-troubleshooting-and-error-codes)
-19. [Building from source, and architecture](#19-building-from-source-and-architecture)
-20. [Links and credits](#20-links-and-credits)
+19. [Security and antiviruses](#19-security-and-antiviruses)
+20. [Building from source, and architecture](#20-building-from-source-and-architecture)
+21. [Links and credits](#21-links-and-credits)
 
 ---
 
@@ -65,7 +66,7 @@ What it offers:
 - Bypassing blocks and throttling for **Discord** and **YouTube** with one button.
 - A built-in **Telegram proxy** (MTProto → WebSocket through Cloudflare) that gets around IP-based
   blocking of Telegram; it works separately from the bypass.
-- **9 ready-made strategies**, **automatic selection** of the best one, and **generation** of a personal
+- **12 ready-made strategies**, **automatic selection** of the best one, and **generation** of a personal
   strategy for your provider.
 - **Per-network memory**: a working strategy is remembered for each network and turns on by itself.
 - **Auto-repair**: if the bypass falls over, the program re-selects a working variant.
@@ -97,8 +98,9 @@ What it offers:
    [releases page](https://github.com/Asterlike/zapret2UI/releases/latest). It is a single file — no
    installation required, and no .NET to install.
 2. Run it **as administrator** (right-click → "Run as administrator", or accept the UAC prompt).
-3. On first launch the program downloads the `winws2` engine into `%LOCALAPPDATA%\Zapret2UI\engine` and
-   verifies the download against its **SHA-256** checksum.
+3. On first launch the program downloads the `winws2` engine into `C:\Program Files\Zapret2UI\engine` and
+   verifies the download against its **SHA-256** checksum. Why Program Files rather than next to the
+   settings — see [§17](#17-files-and-folders-on-disk).
 
 The engine and the application are updated separately (see [§16](#16-updates)).
 
@@ -196,7 +198,8 @@ here. The set is covered in [§5](#5-built-in-strategies).
 
 Lists of domains (one per line — the `winws2` format) the bypass applies to: `youtube`, `discord` and
 others. The built-in lists refresh themselves on every launch; your own lines are left alone. You can
-create your own list, edit it and choose the active one. Details in
+create your own list, edit it and choose the active one. At the bottom, as a group of its own, is the
+site list for HMS (`hms`): the bypass does not use it. Details in
 [§8](#8-host-lists-your-own-targets-and-ip-based-bypass).
 
 ### 4.4. Diagnostics
@@ -310,8 +313,10 @@ Cloudflare WARP as a local SOCKS5 proxy: create a device, turn it on, where to p
 ### 4.8. HMS
 
 Changing the country: a second connection to WARP through an entrance in another country — Tor or your
-own proxy. On the left, the chain switch, the entrance, bridges and the exit node; in the middle, which
-sites take this route; on the right, a diagram of the connection built from your settings. Details in
+own proxy. The first time, the tab is a four-step wizard: entrance, country, sites, "Включить" (Switch
+on). After that, on the left: the chain switch with the connection's progress step by step, and a folded
+"Дополнительно" (Advanced) block (entrance, country, bridges, exit node); in the middle, which sites take
+this route; on the right, a diagram of the connection built from your settings. Details in
 [§12 → HMS](#hms-changing-the-country).
 
 ### 4.9. Settings
@@ -331,6 +336,9 @@ backup, settings reset and the log files. The full list is in [§15](#15-setting
 | **Комбо — отечественный (VK, целевой)** — domestic (VK, targeted) | For Russia: the fakes for Discord are disguised as `vk.com` (TSPU does not drop domestic traffic). Like the recommended one it uses `hostfakesplit` on the SNI marker, so it gets you into login and to the servers. Use it if the google variants are "green but Discord will not open". |
 | **Комбо — Flowseal ALT10 (двойной fake + ts)** — double fake + ts | A translation of the Flowseal general (ALT10) strategy to nfqws2: no splitting — a double fake packet (google plus a vk ClientHello) with ts fooling, and voice through a domestic QUIC blob. For many people "everything just works". |
 | **Комбо — Flowseal ALT11 (fake+ts → seqovl)** | The second Flowseal variant: a fake prime with ts plus `multisplit` with a large `seqovl` (a real google ClientHello as the pattern). If ALT10 did not land, try this one. |
+| **Комбо — Flowseal ALT11 (сферум)** — ALT11 (sferum) | ALT11 from Flowseal 1.10.4: for Discord and other sites the google fake is replaced with sferum — two fakes (a STUN packet and the `www.sferum.ru` ClientHello) and an overlapping split on sferum's ClientHello. YouTube as in the earlier ALT11. The earlier ALT11 stays as its own row. |
+| **Комбо — Flowseal ALT12 (сферум + hostfakesplit)** — ALT12 (sferum + hostfakesplit) | Discord and other sites as in ALT11 (sferum), with the engine's STUN packet as the first fake. YouTube by name substitution under `www.google.com` alone, no fake and no split. |
+| **Комбо — Flowseal ALT13 (mail.ru, приближение)** — ALT13 (mail.ru, approximation) | A fake ClientHello of a mail.ru subdomain plus a STUN packet, then name substitution under `mail.ru`. **An approximation:** the original has `altorder=1`, which sends the tail of the request before the real name. nfqws2 has no such mode, so the closest variant (without the second fake) is used. |
 | **Комбо — Flowseal (multisplit seqovl)** | A working profile based on splitting the packet with `seqovl`. |
 | **Комбо — Flowseal ALT (fake+fakedsplit)** | Another Flowseal one: `fake` with `tcp_ts` plus `fakedsplit`. Try it if the `multisplit` variant did not punch through. |
 | **Комбо — окно (wssize)** — window | Bypass by shrinking the TCP window (`wssize`) — helps with some providers. |
@@ -342,7 +350,7 @@ The order to try them by hand is top to bottom, as in the table. Voice is separa
 
 ### How a combo is built
 
-The seven strategies prefixed "Комбо" are assembled from one skeleton and differ **only in the techniques
+The ten strategies prefixed "Комбо" are assembled from one skeleton and differ **only in the techniques
 used for TLS**. Everything else is shared, so there is no need to take each one apart again.
 
 The key idea is **routing by site name**: Discord, YouTube and all other traffic go through different
@@ -351,7 +359,8 @@ YouTube, and the other way round.
 
 The shared part before the first `--new`: the capture width (`{WF_TCP}`/`{WF_UDP}`), the name cache
 (`--ipcache-hostname=1`, required by `wssize`), the blobs (`tls_google`, `tls_vk`, `tls_sber`, `tls_gos`,
-`quic_google`, `quic_vk`) and the filter fragments for STUN and QUIC. Then seven profiles, in this order:
+`quic_google`, `quic_vk`, `stun` and the Flowseal fakes — see below) and the filter fragments for STUN and
+QUIC. Then seven profiles, in this order:
 
 | Profile | What it catches | What it does |
 |---|---|---|
@@ -373,7 +382,26 @@ parsing, so the voice stream's numbering is not corrupted, and the fake exists p
 port range is taken as the whole high range rather than a narrow `50000-50100`: the narrow one missed half
 the voice servers, which produced a permanent ping of 5000.
 
-> 📖 **A line-by-line breakdown of all nine strategies** — what each argument does and why it was chosen —
+### The Flowseal fakes
+
+The zapret2 release lacks some of the fakes Flowseal's recent strategies rest on. The program carries them
+inside itself and, before every engine start, puts them in `engine\files\flowseal\` — a folder of its own
+that an engine update never touches. Taken from
+[Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) (MIT licence, commit
+`176f56dc`, 20 October 2026).
+
+| Blob name | What is inside |
+|---|---|
+| `tls_sferum` | the `www.sferum.ru` ClientHello |
+| `tls_sochi` | the `staging-sochi-park.predict.mail.ru` ClientHello (a mail.ru subdomain) |
+| `tls_5ka` | the `5ka.ru` ClientHello |
+| `tls_4pda` | the `4pda.to` ClientHello |
+| `stun2` | a STUN request; Flowseal sends it as a fake in place of TLS |
+
+What each file holds was checked by parsing it, not taken from its name. Flowseal's
+`tls_clienthello_max_ru.bin` was left out: it carries the name `www.onetrust.com`, not max.ru.
+
+> 📖 **A line-by-line breakdown of all twelve strategies** — what each argument does and why it was chosen —
 > is on the site:
 > [Strategies explained](https://asterlike.github.io/zapret2UI/en/strategies.html). It also carries a
 > "symptom → which strategy to try" table.
@@ -450,6 +478,7 @@ are not lost.
   | `exclude.txt` | The **exclusion** list (banks, government services): it works the other way round, protecting those domains from the catch-all profiles |
   | `tgproxy-fronts.txt` | The domains behind Cloudflare for the built-in proxy; needed with `TgProxyCoverage` |
   | `warp-api.txt` | Cloudflare WARP's service domain (device registration). Covered **always**, whatever the bypass scope |
+  | `hms.txt` | Sites for the HMS chain ([§12 → HMS](#hms-changing-the-country)). **Not for the bypass**: it is a separate group on the tab and cannot be selected for the bypass |
   | your own files | Any list you create. **Not touched** when the built-in ones refresh |
 
   > ⚠️ Do not add your own domains straight into the built-in lists: they are refreshed on every launch
@@ -731,6 +760,10 @@ Chrome, Edge and most ordinary applications pick it up.
   above.
 - Everything goes through Cloudflare: games, messengers, downloads. That is a detour where none is needed,
   which is why the switch is off by default.
+- It does not combine with "all traffic" on the HMS tab: Windows holds one rule, and whichever is switched
+  on later switches the other off.
+- The program's own requests (updates, downloads, diagnostics) do not go through this proxy — they do not
+  read Windows' proxy setting.
 
 ### What happens inside
 
@@ -784,21 +817,56 @@ Pick the "Напрямую" (Direct) entrance and the diagram loses its middle: 
 
 **Turning it on**
 
-1. Create a device on the **WARP** tab — one serves both tabs.
-2. On the **HMS** tab choose the entrance: **"Свой прокси"** (Your proxy — a SOCKS5 address such as
-   `127.0.0.1:10808`, with a login `socks5://user:password@host:port`) or **"Tor"** (a country code such
-   as `de`).
-3. For Tor press **"Получить мосты"** (Get bridges), then **"Проверить скорость"** (Check speed) — details
-   below.
-4. Optionally, **"Подобрать выход"** (Choose an exit).
-5. Turn on **"Цепочка включена"** (Chain on). The first time the program downloads Tor — 21 MB, checked
-   against its checksum. The Tor site is blocked in Russia, so it is fetched through WARP itself: WARP is
-   raised directly, the download goes through it, and only then does the chain go through Tor. The bypass
-   on the Home tab has to be running — while a chain through Tor is on it covers every site rather than
-   just the lists, or the bridges do not connect.
-6. Turn on **"Вести эти сайты через цепочку"** (Send these sites through the chain).
+The first time, the **HMS** tab is a wizard. Four steps:
+
+1. **"Через что выходить"** (What to go out through): **"Tor"** — free, nothing of your own needed, but
+   slow; **"Свой прокси"** (Your proxy) — the SOCKS5 port of your VLESS or Shadowsocks client, faster.
+2. **"Страна"** (Country) for Tor — picked with a button from the list; for your own proxy this step
+   takes its address instead (such as `127.0.0.1:10808`, with a login `socks5://user:password@host:port`),
+   and the country is wherever your server is.
+3. **"Какие сайты"** (Which sites) go through the chain. The switch is already on and the list ships with
+   the AI sites; you edit it later on the tab.
+4. **"Включить"** (Switch on).
+
+The program does the rest itself, and every step shows under the chain switch — a dot that turns green
+when the step is done and red if everything stopped there:
+
+- **Обход** (the bypass). Tor's bridges and creating the WARP device need it, so if the bypass on the
+  Home tab is off, the program starts it with the strategy selected there. While a chain through Tor is
+  on, the bypass covers every site rather than just the lists, or the bridges do not connect. Your own
+  proxy needs no bypass.
+- **Устройство WARP** (WARP device) is created if there is none yet. One device serves both the WARP and
+  the HMS tab.
+- **Tor.** The first time the program downloads it — 21 MB, checked against its checksum. The Tor site is
+  blocked in Russia, so it is fetched through WARP itself: WARP is raised directly, the download goes
+  through it, and only then does the chain go through Tor. The first connection takes a couple of minutes,
+  later ones about a minute.
+- **Вход в выбранной стране** (Entrance in the chosen country), **Cloudflare WARP**, **Страна выхода**
+  (Exit country) — the country that was seen appears to the right of the row.
+
+"Настроить вручную" (Set up manually) closes the wizard without connecting. "Пройти настройку заново"
+(Run the setup again) under "Дополнительно" opens it again.
+
+The entrance, country, bridges and exit node can be changed under **"Дополнительно"** (Advanced) with the
+chain on, too: a second and a half after the change it reconnects by itself. The "Напрямую" (Direct)
+entrance changes no country, so with it the chain simply switches off.
 
 **Bridges and ordinary relays**
+
+The program picks bridges itself while the "Свои мосты" (Your own bridges) box under "Дополнительно"
+(Advanced) is empty:
+
+- When connecting, it fetches fresh bridges from the Tor Project (through WARP — the Tor Project site is
+  blocked in Russia) plus a couple of ordinary Tor relays, and hands them all to Tor at once. Tor tries
+  them simultaneously and connects through whichever answers first.
+- From Tor's log the program sees which bridges answered (the line `new bridge descriptor … (fresh)`) and
+  remembers up to three. Next time those go first, and connecting does not wait for new ones.
+- With fewer than two remembered, fresh ones are added behind them. If none of the remembered ones
+  answer, the program fetches fresh ones and tries once more.
+- What is picked right now shows under "Дополнительно"; "Подобрать заново" (Pick again) forgets it.
+
+Bridges of your own in the box turn the picking off — Tor then uses only those. The buttons below work on
+that box.
 
 - **"Получить мосты"** asks the Tor Project for bridges — no captcha, the same request Tor Browser's
   "Connection Assist" makes — and also looks for **ordinary Tor relays** that answer from your network.
@@ -829,11 +897,42 @@ With a pinned exit the program opens a **second connection to Cloudflare**: both
 the country cannot drift. Measured: 3.6 → 5.5 Mbit/s. Without a pin there is one connection — each would
 otherwise leave through its own node, and the countries could diverge.
 
+**Pinning by itself.** If you have not pinned an exit, after a successful connection the program pins the
+one it went through — provided Tor's consensus lists it as a stable exit in the chosen country. From the
+next connection the address services see stays the same and there are two connections to Cloudflare.
+If that node stops answering, Tor falls back to any node in the country and the program forgets it.
+Changing the country removes any pin: an exit in another country would decide where you come out by
+itself.
+
+**What makes connecting faster**
+
+- The bridges that answered last time go first (see above).
+- If no bridge completes a handshake within 30 seconds while Tor complains about its connections, the
+  attempt ends at once — no minute-long wait and no second run of the same set; the program fetches fresh
+  bridges.
+- Checking the entrance through Tor and connecting to Cloudflare run at the same time rather than one
+  after the other: both wait for a Tor circuit, and those are built in parallel.
+- The second connection to Cloudflare opens alongside the check of the first. The ordinary WARP proxy
+  likewise opens its three connections at once.
+- The Cloudflare port the chain connected on is remembered and tried first.
+
+Measured here (without the bypass, so direct WARP does not come up and costs 11 s): from switching on to a
+working chain through Tor — 40 seconds, of which Tor took 17.5 and the connection to Cloudflare through it 8.
+
 **Which sites take the chain**
 
-- The list is edited by hand, one domain per line. The shipped one is ChatGPT, Gemini and Grok: those are
-  the ones that refuse by country. A domain covers everything under it: `openai.com` is also
-  `api.openai.com`.
+- The list lives in the file `lists\hms.txt` and is edited on the **"Хостлисты"** (Host lists) tab, in a
+  group of its own, "Для HMS — смены страны" (For HMS — changing the country): one domain per line. The
+  bypass does not use this list, and it cannot be selected for the bypass. The HMS tab shows how many
+  sites it holds, with "Изменить список" (Edit the list) and "Вернуть список по умолчанию" (Restore the
+  default list). The shipped one is ChatGPT, Gemini and Grok: those are the ones that refuse by country;
+  as long as you have not changed it, it updates with the program. A domain covers everything under it:
+  `openai.com` is also `api.openai.com`.
+- The Windows rule has a length limit, so next to the list it says how many more sites will fit (about
+  33 with the shipped list, counted against the longer «all traffic» rule; the exceptions take room in the
+  same rule). A longer list is not applied at all, and that is said there and in the journal. In «all
+  traffic» mode a list too long for the rule does not switch the rule off: everything then goes through
+  the chain with no direct fallback, as with "Не выпускать напрямую", and the journal says so.
 - The rule is written into Windows' settings while the chain is on. Chrome, Edge, Brave and anything
   built on them pick it up — that is what it was checked on; **Firefox** has not been tested.
 - **While the chain is on, these sites go through it and nowhere else.** If the entrance drops they stop
@@ -841,6 +940,39 @@ otherwise leave through its own node, and the countries could diverge.
   out as usual, from your own address, so better stay out of an account tied to another country then.
 - **Exceptions** go around the chain even when the list covers them. Measured: the `grok.com` page makes
   219 requests, and 188 of them go to `cdn.grok.com`, where a country means nothing.
+
+**Only the list, or all traffic**
+
+At the top of the "Что идёт этим путём" (What takes this route) card there is a choice of two:
+
+- **"Только список"** (Only the list, the default) — only the listed sites go through the chain, as
+  described above.
+- **"Весь трафик"** (All traffic) — while the chain is on, everything that obeys the Windows setting goes
+  through it: Chrome, Edge, Brave and most programs. Firefox and most games do not read this setting.
+
+In "all traffic" mode these always go past the chain:
+
+- the machine itself (`localhost`, `127.0.0.1`) and the **local network** — router, printer, NAS: the
+  private addresses `10.x`, `172.16–31.x`, `192.168.x`, `169.254.x`, their IPv6 counterparts, and the
+  `.local` / `.home.arpa` names;
+- the **exceptions** from the HMS tab;
+- **the program's own requests** — updates, the Tor and bridge downloads, DoH, diagnostics. These do not
+  read Windows' proxy setting at all: otherwise the program would go through its own tunnel, and
+  diagnostics would measure the tunnel instead of the bypass. The same holds for "all traffic" on the WARP
+  tab.
+
+The **"Не выпускать напрямую"** (Never go out directly) switch, off by default, decides what happens if the
+chain drops:
+
+- **off** — the browser can go out directly, from your own address, and the internet stays up. The listed
+  sites never go out directly, in either mode;
+- **on** — if the chain drops, nothing opens until it is back. No request that obeys the Windows setting
+  leaves from your address.
+
+Through Tor that is 2–6 Mbit/s: video and downloads will slow down noticeably. "All traffic" here and
+"Направлять весь трафик системы" on the WARP tab do not combine — Windows holds one rule, and whichever is
+switched on later switches the other off. Switch the chain off and the rule is removed; everything goes as
+usual.
 
 **What it does not do**
 
@@ -852,14 +984,14 @@ otherwise leave through its own node, and the countries could diverge.
 
 ### Where things live
 
-Everything sits in `%LOCALAPPDATA%\Zapret2UI\masque`: the unpacked `usque.exe` client and
-`config.json` with the device key, its licence and token. The client runs as a child process of the
-program; a proxy left behind by a crash is cleared on the next start.
+The `usque.exe` client is unpacked into `C:\Program Files\Zapret2UI\masque`, while `config.json` with
+the device key, its licence and token lives in `%LOCALAPPDATA%\Zapret2UI\masque`. The client runs as a
+child process of the program; a proxy left behind by a crash is cleared on the next start.
 
-Tor for HMS lives in `%LOCALAPPDATA%\Zapret2UI\tor`: `tor.exe`, the `pt\lyrebird.exe` transport with
-`pt_config.json`, the `geoip` and `geoip6` databases, `torrc`, and the `data` folder with the cached
-consensus — which is also where exits and ordinary relays are picked from. It is downloaded the first
-time the chain is switched on through Tor.
+Tor for HMS lives in `C:\Program Files\Zapret2UI\tor`: `tor.exe`, the `pt\lyrebird.exe` transport with
+`pt_config.json`, the `geoip` and `geoip6` databases and `torrc`. The `data` folder with the cached
+consensus — which is also where exits and ordinary relays are picked from — is in
+`%LOCALAPPDATA%\Zapret2UI\tor\data`. It is downloaded the first time the chain is switched on through Tor.
 
 ### If it does not work
 
@@ -870,7 +1002,7 @@ time the chain is switched on through Tor.
 | "Port is already in use by another program" | Something else is on `1080` — put a free port in Options |
 | "Cloudflare answers but says the traffic is not going through WARP" | The request left outside the proxy; usually another tunnel is capturing the routes |
 | The proxy is on but a site still says "not available in your region" | Expected: free WARP exits in Russia. The country is changed by [HMS](#hms-changing-the-country) |
-| HMS: Tor does not come up, or stalls on one percentage | The bridges are not answering: "Получить мосты", then "Проверить скорость"; the bypass on the Home tab has to be running. A stalled Tor is restarted once by the program itself |
+| HMS: Tor does not come up, or stalls on one percentage | The bridges are not answering. Check that the bypass on the Home tab is running and press "Подобрать заново" (Pick again) under "Дополнительно" — the next switch-on fetches fresh bridges. If that does not help, paste your own from @GetBridgesBot. A stalled Tor is restarted once by the program itself |
 | HMS: "the exit came out in … but you asked for …" | Tor did not hold the country, and the proxy was stopped rather than take you somewhere you did not choose. Try again or pick another country |
 | HMS: "the pinned Tor exit is not answering — taking any one in that country" | The pinned node went away. The chain carries on through any node in the country, over one connection; press "Подобрать выход" again |
 | HMS: "the connection to Cloudflare went around your proxy" | Check that the proxy client is running and the address is its SOCKS5 port |
@@ -919,6 +1051,7 @@ none of them scrolls. The values are stored in `settings.json` (`AppSettings`).
 | Start with Windows | `Autostart` | `false` | Start at logon (through `schtasks`, elevated) — straight into the tray, no window. |
 | …and start the bypass | `AutostartEngine` | `false` | Additionally start the bypass at launch. |
 | Minimise to tray | `MinimizeToTray` | `true` | The close button hides to the tray instead of quitting. |
+| Unload the window in the tray | `UnloadWindowInTray` | `true` | A window sent to the tray is closed entirely; the bypass, Telegram and WARP keep running, and the window is built again when opened from the tray. Works only with "Minimise to tray" on. Measured: in the tray after the window closes the program takes about 45 MB and no CPU; with the window hidden it was 169 MB and 3–5 % of a core. |
 | Start in the tray | `StartMinimized` | `false` | Every launch goes straight into the tray, no window. There is no switch, only the file: the start with Windows goes into the tray anyway. |
 | Auto-repair | `AutoHeal` | `false` | Watch availability and re-select on failure. |
 | Game filter | `GameFilter` | `false` | Widen capture to all high ports. |
@@ -949,15 +1082,17 @@ none of them scrolls. The values are stored in `settings.json` (`AppSettings`).
 Besides the above, the file keeps two housekeeping marks for the interface: whether the support
 block is collapsed, and whether the first-run walkthrough has been shown. Neither is edited by hand.
 
-The **"Добавить в исключения"** (Add to exclusions) button registers the program and the engine folder
-with Windows Defender and the firewall in one click (the antivirus is a common cause of "it does not
-work").
+The **"Добавить в исключения"** (Add to exclusions) button registers the program and the
+`C:\Program Files\Zapret2UI` folder with Windows Defender and the firewall in one click (the antivirus is
+a common cause of "it does not work"). If the `%LOCALAPPDATA%\Zapret2UI` folder was excluded before (as
+versions before the engine moved did), the button takes that exclusion back: a folder any program can
+write to must not be hidden from the antivirus.
 
 After each exclusion the program **re-reads the list from Defender and makes sure the entry really
 appeared**. This is not a formality: with Tamper Protection on (enabled by default in Windows 11) or
 under a third-party antivirus, the add command can report success while the exclusion is quietly dropped
 — and the engine keeps disappearing. If the entry was not confirmed, the report shows a **✗** with an
-explanation rather than a false tick. In that case add the `%LOCALAPPDATA%\Zapret2UI` folder to the
+explanation rather than a false tick. In that case add the `C:\Program Files\Zapret2UI` folder to the
 exclusions by hand through Windows Security → Virus and threat protection → Exclusions.
 
 ### 15.1. Backup
@@ -1008,6 +1143,11 @@ grow in number and are needed for diagnosing failures.
   about the false positive appears in the journal along with advice to add the exclusions, after which
   the engine is downloaded again. Without the exclusions it will disappear again after every download
   (see [§15](#15-settings-the-full-list)).
+- **Before the bypass starts on its own, the update check waits no longer than 15 seconds.** With both
+  automatic engine updates and "Сразу запускать обход" (Start the bypass at launch) on and GitHub not
+  answering, the bypass starts on the installed version and the check finishes in the background. If a
+  newer version turns up, the program stops the engine, updates it and starts it again by itself. A
+  download already under way is waited for.
 - **The application** is updated separately, from the
   [Asterlike/zapret2UI](https://github.com/Asterlike/zapret2UI/releases) releases. When a newer version
   exists, a notification appears with a link to the release.
@@ -1016,36 +1156,57 @@ grow in number and are needed for diagnosing failures.
 
 ## 17. Files and folders on disk
 
-Everything lives under `%LOCALAPPDATA%\Zapret2UI\` (the program never writes to Program Files):
+Two folders, split by who may write to them.
+
+**`C:\Program Files\Zapret2UI\`** — everything that runs. The program runs with administrator's rights,
+and so does every process it starts. Were the engine in the profile folder, any program running under
+your name could swap a file and be started with administrator's rights the next time the bypass is
+switched on. In Program Files only administrators can write — Windows gives the folder the right
+permissions by itself. ProgramData would not do: there an ordinary user can create the folder before the
+program does and own it.
 
 ```
-%LOCALAPPDATA%\Zapret2UI\
-├─ engine\                     the engine and its data
+C:\Program Files\Zapret2UI\
+├─ engine\                     the engine
 │  ├─ winws2.exe               the engine itself (needs administrator)
 │  ├─ mdig.exe, ip2net.exe     resolving domains → CIDR for ipset
 │  ├─ cygwin1.dll, WinDivert*  runtime and driver
 │  ├─ installed_version.txt    the installed engine version
-│  ├─ lua\                     zapret-lib / zapret-antidpi / zapret-auto and others
+│  ├─ lua\                     zapret-lib / zapret-antidpi / zapret-auto and others (code too)
 │  ├─ files\                   blobs (fake\*.bin: TLS/QUIC/STUN client hellos)
 │  └─ windivert.filter\        windivert_part.*.txt (STUN, QUIC initial)
+├─ masque\usque.exe            the WARP client (see §12)
+├─ tor\                        Tor for HMS, downloaded on first use (see §12)
+│  ├─ tor.exe, torrc          Tor itself and its config (the torrc names the program Tor starts)
+│  ├─ pt\                     lyrebird.exe and pt_config.json: the obfs4 and webtunnel transports
+│  └─ geoip, geoip6           address → country
+└─ tmp\                        engine and Tor downloads before their checksum is checked
+```
+
+**`%LOCALAPPDATA%\Zapret2UI\`** — your data:
+
+```
+%LOCALAPPDATA%\Zapret2UI\
 ├─ lists\                      host lists and ipset
 │  ├─ youtube.txt, discord.txt built-in domain lists
 │  ├─ exclude.txt              exclusions (banks / government services)
 │  ├─ ipset-discord.txt        collected CIDR subnets (after "Build the IP list")
 │  └─ ipset-masque.txt         WARP entry points; always covered by the engine (see §12)
 ├─ logs\                       engine-YYYYMMDD-HHMMSS.log (engine output)
-├─ masque\                     the built-in WARP client (see §12)
-│  ├─ usque.exe               the MASQUE client, started with no window
-│  └─ config.json             the registered device: key, licence, token
-├─ tor\                        Tor for HMS, downloaded on first use (see §12)
-│  ├─ tor.exe, torrc          Tor itself and its config
-│  ├─ pt\                     lyrebird.exe and pt_config.json: the obfs4 and webtunnel transports
-│  ├─ geoip, geoip6           address → country
-│  └─ data\                   the cached consensus: exits and ordinary relays are picked from it
-├─ tmp\                        temporary downloads
+├─ masque\config.json          the registered WARP device: key, licence, token
+├─ tor\data\                   Tor's cached consensus: exits and ordinary relays are picked from it
+├─ tmp\                        temporary files of the backup
 ├─ presets.json               your strategies
 └─ settings.json              settings (see §15)
 ```
+
+**Coming from an older version.** Everything used to live in `%LOCALAPPDATA%\Zapret2UI`. On the first
+launch of the new version the engine is downloaded again, into Program Files, with its checksum checked.
+The old copy is not carried over: anyone could have swapped it. If the download fails, the old engine is
+copied after all so the bypass keeps working, and it is replaced by a verified download at the next
+chance. The same goes for Tor. Once the replacement is in place, the old program files are deleted from
+the profile. The `wireguard` folder (WireGuard is long gone) and the old `%LOCALAPPDATA%\ZapretUI` folder
+— a leftover of the program's rename — are deleted too.
 
 `settings.json` is written atomically (through a temp file), so a failure during writing cannot corrupt
 your settings; if the file does get damaged, it is kept as `.bak` and the settings are reset to their
@@ -1067,7 +1228,8 @@ defaults.
 **Common situations:**
 
 - **The antivirus deletes `winws2.exe` / "engine not found".** Add the exclusions, then update or
-  re-download the engine (Settings → engine update), or restart the program.
+  re-download the engine (Settings → engine update), or restart the program. For a detailed look at
+  false positives and how to check the file, see [§19](#19-security-and-antiviruses).
 - **"Failed to start".** The reason is in the Journal. Most often: not started as administrator, the
   antivirus, or an engine that has not finished downloading.
 - **It worked and then stopped.** The provider updated its filters → turn auto-repair on or re-select.
@@ -1090,7 +1252,154 @@ defaults.
 
 ---
 
-## 19. Building from source, and architecture
+## 19. Security and antiviruses
+
+**In short: there is no malicious code, and the antivirus detections are false positives.** This was
+confirmed by an independent static audit of the sources and of the binary itself: the full report lives
+next to this file in the repository — **[SECURITY-AUDIT.en.md](SECURITY-AUDIT.en.md)** (the Russian
+original is [SECURITY-AUDIT.md](SECURITY-AUDIT.md)). It explains where each suspicious detection name
+comes from, exactly what was examined, what would be a sign of real infection, and what the audit's own
+limitations are.
+
+### Why antiviruses complain
+
+By its nature the application does what an antivirus is obliged to treat as suspicious:
+
+| Behaviour | Where in the code | Why it looks malicious |
+|---|---|---|
+| Defender exclusions via `Add-MpPreference` | `Services/Platform/ExclusionService.cs` | The classic first step of a trojan — exclude itself from the antivirus |
+| A scheduled task with `RunLevel=HighestAvailable` | `Services/Platform/AutostartService.cs` | Persistence with maximum rights |
+| Writing to `HKCU\...\Internet Settings` (proxy, PAC) | `Services/Platform/SystemProxyService.cs` | Intercepting browser traffic — typical proxy-trojan behaviour |
+| `netsh advfirewall` rules | `ExclusionService.cs` | Opening network access |
+| `winws2.exe` with the WinDivert driver | `Services/Engine/EngineService.cs` | A kernel-level packet-interception driver |
+| Downloading and unpacking an EXE into `%ProgramFiles%` | `Services/Infrastructure/UpdaterService.cs` | A dropper |
+| A local SOCKS/MTProto proxy | `Services/Warp/*`, `Services/Telegram/*` | A proxy server on the user's machine |
+| `schtasks.exe`, `powershell.exe`, `netsh.exe` as child processes | same | LOLBins |
+
+Each of these is a legitimate feature of a DPI-bypass program, but together they are the textbook
+portrait of "riskware". On top of that the build is **not code-signed** and is packed into a single
+185 MB file that contains another executable (`usque.exe`) inside it — for ML detectors that is the
+worst possible profile.
+
+### The Bkav detection is the file's CRC32
+
+The most common hit is `Bkav Pro: W32.Malware.8061D98C`. The suffix `8061D98C` is the **CRC32 of the
+file itself**:
+
+```
+Size   : 185 773 860 bytes
+SHA-256: 0b7e6fac08c04e296dc7d6ca596155c053fb2c7fb2907bec5c352b3cb4d95a19
+CRC32  : 8061D98C   ← exactly the suffix in the detection name
+```
+
+In other words, the engine wrote literally "malware, checksum 8061D98C", naming neither a family nor a
+component. That is a generic verdict of an ML engine, not a virus signature. This is Bkav's practice on
+VirusTotal: if the file falls into no family signature, the engine issues a generic verdict and appends
+a file-derived identifier.
+
+### What to expect from other engines
+
+| Engine | Typical names | What it means |
+|---|---|---|
+| Kaspersky | `HEUR:Trojan.Win32.Generic`, `UDS:DangerousObject.Multi.Generic`, `not-a-virus:HEUR:RiskTool.Win32.Generic`, `HEUR:HackTool.Win32.WinDivert` | `HEUR` is heuristics, `UDS` means the cloud does not know the file; `not-a-virus`/`RiskTool`/`HackTool` is the honest "dual-use tool" |
+| Dr.Web | `Tool.WinDivert`, `Danger.WinDivert`, sometimes `Trojan.Proxy.*` | `Tool.*`/`Danger.*` is "a tool", not a virus |
+| Microsoft | `HackTool:Win32/WinDivert`, `Program:Win32/Wacapew.C!ml`, `Trojan:Win32/Wacatac.B!ml` | `!ml` is a model decision; well-known false positives on single-file .NET |
+| ESET | `Win64/Riskware.WinDivert.A`, `Win32/Packed.*` | Riskware + a reaction to the self-extracting bundle |
+| SentinelOne / CrowdStrike / Cylance | `Malicious.*` without a family | ML on the behaviour "unsigned → rights → driver → persistence → proxy" |
+
+### How to read a VirusTotal result
+
+1. **Count the share, not the fact.** 1–5 out of ~70 is almost always a false positive. 25+ out of 70,
+   including Microsoft + Kaspersky + ESET + BitDefender + Sophos at once — then look into it seriously.
+2. **Look at the names, not the count.** `Tool.*`, `RiskTool`, `HackTool`, `not-a-virus`, `*!ml`,
+   `Generic`, `Siggen`, `Wacatac`, `Wacapew` are markers of heuristics. `Trojan.Win32.Agent`,
+   `Backdoor.*`, `Ransom.*`, `Stealer.*`, `Miner.*`, `Emotet`, `RedLine` are markers of a real family.
+3. **The Details tab.** `Signature: Not signed` explains half the detections in advance; a fresh
+   `First submission` with few engines is reputation noise.
+4. **The Behavior / Sandbox tab.** If there is not a single connection to a dubious domain, no reading
+   of browser profiles, no file encryption — the "malware" verdict is not confirmed by behaviour.
+
+### What the program does to the system
+
+| Action | Path/key | Reversible? |
+|---|---|---|
+| Runs with admin rights | `app.manifest`: `requireAdministrator` | — (needed for WinDivert) |
+| Engine installation | `%ProgramFiles%\Zapret2UI\engine\` | yes, by deleting the folder |
+| User data | `%LOCALAPPDATA%\Zapret2UI\` | yes |
+| Autostart | the `Zapret2UI Autostart` scheduled task | yes, with a button |
+| Defender exclusions | `Add-MpPreference` | yes, **only on a button press** |
+| Firewall rules | `netsh advfirewall` | yes, only on a button press |
+| System proxy | `HKCU\...\Internet Settings` | yes — the previous value is saved and put back, including after a crash |
+| The WinDivert driver | installed by `winws2.exe` itself | yes, when the service stops |
+
+### Where the program goes on the network
+
+`api.github.com` and `github.com` (the engine and its own updates), `torproject.org` (Tor and bridges),
+`api.cloudflareclient.com` (WARP registration), `bridges.torproject.org`/`onionoo.torproject.org`
+(bridges and exit nodes), `1.1.1.1`/`8.8.8.8` (DNS-over-HTTPS), `speed.cloudflare.com` (bandwidth
+measurement), `crt.sh` (subdomains for your targets), plus the diagnostic targets themselves.
+
+**There is no telemetry:** no analytics, no "beacons", no sending your data anywhere. There is no
+reading of browser profiles, wallets, `id_rsa`, `tdata`; no keylogger, screenshots, injection into other
+processes, AMSI/ETW bypass, payload encryption or C2 requests. The clipboard is only **written** to, by
+the "copy" buttons, and never read.
+
+### What honestly counts as a risk
+
+- **Administrator rights are permanent.** The whole interface runs as admin, not only the engine: that
+  is deliberate, because the driver requires it. Splitting the UI from a privileged service would be
+  better, but the architecture was not changed — this is a conscious price for it working.
+- **No code signing.** Not a single release is signed, and that is the main reason Bkav/Defender/ESET
+  look askance at the file: an unsigned binary has no way to prove it is "good".
+- **The "Add to exclusions" button** widens Defender's blind spot to the folder into which the program
+  itself downloads and unpacks executable files. Press it only if Defender really deletes `winws2.exe`,
+  and understand what you did.
+- **A "one-man" project**: no CI, no tests in the repository, no `SECURITY.md`. Not an accusation but a
+  risk factor — the project has no "second opinion".
+- **The trust anchor is the authors' GitHub accounts.** Checksum verification is mandatory and cannot be
+  skipped, but if an account is hijacked and the release is re-uploaded together with the manifest, it
+  will not save you. This is a limitation of any auto-update without a signature.
+
+### What is done well
+
+- The `sha256sum.txt` from the same release is **mandatory**: no manifest, no installation — rather
+  than "verification skipped".
+- The engine is verified **before** installation, in a temporary folder inside `Program Files`, so the
+  file cannot be swapped between the hash check and the copy.
+- Protection against zip-slip (path traversal) during extraction.
+- Tor: a single pinned sha256 for the whole archive, checked before extraction.
+- `usque.exe` is not downloaded at all — it lives inside the EXE, so its provenance is fixed by the build
+  (confirmed via Go build info: upstream `Diniboy1123/usque`).
+- The proxy listens on `127.0.0.1` only — it is not opened to the local network.
+- A job object with `KILL_ON_JOB_CLOSE`: the engine will not survive a UI crash and will not leave the
+  driver loaded.
+- Restoring the system proxy after a crash; atomic writes of settings and strategies.
+- No external NuGet packages at all — a minimal supply-chain attack surface.
+
+### A "check it yourself" checklist
+
+1. Download the release **from the GitHub Releases page**, not from Telegram or file dumps.
+2. Compare the hash: `Get-FileHash .\Zapret2UI.exe -Algorithm SHA256` — with the one on the release page.
+3. Check **your** hash on VT; look at the names, not the count (see above).
+4. `Get-AuthenticodeSignature .\Zapret2UI.exe` will show `NotSigned` — a known limitation.
+5. The first launch — on a clean virtual machine with Defender turned on.
+6. Process Monitor / GlassWire: where it goes. Expected — see "Where the program goes on the network".
+7. **Do not press** "Add to exclusions" until you are sure it does not work without it.
+8. Once a month: `Get-MpPreference | Select -ExpandProperty ExclusionPath` — there should be only the
+   program's folder; `schtasks /Query /TN "Zapret2UI Autostart" /V /FO LIST` — the command should point
+   to the same EXE.
+
+### The bottom line
+
+The code is clean across all checked classes of threat. With the official release the risk is **low**;
+a build from a third-party source without hash verification is **medium**; forgotten Defender
+exclusions, or handing the program to an inexperienced user, are **medium**. The full report with the
+"what would be a sign of real infection" table, the appendices (file indicators, embedded binaries,
+network addresses) and the audit's limitations is in **[SECURITY-AUDIT.en.md](SECURITY-AUDIT.en.md)**.
+
+---
+
+## 20. Building from source, and architecture
 
 **Building** (requires the .NET 9 SDK):
 
@@ -1105,8 +1414,8 @@ dotnet publish ZapretUI/ZapretUI.csproj -c Release -o publish
 
 - .NET 9, `net9.0-windows`, x64, **WPF** plus WinForms (tray only), with **no third-party NuGet
   dependencies** in the shipped application.
-- `-warnaserror` is the gate: the build has to come out at zero warnings, so dead code (an unused
-  private field, say) breaks it.
+- `-warnaserror` is not enabled in the project itself: warnings do not break the build, but they are
+  kept at zero (dead code such as an unused private field is a reason to remove it).
 
 **Architecture** (MVVM, no DI container):
 
@@ -1136,14 +1445,16 @@ dotnet publish ZapretUI/ZapretUI.csproj -c Release -o publish
 
 ---
 
-## 20. Links and credits
+## 21. Links and credits
 
 - [The documentation site](https://asterlike.github.io/zapret2UI/en/) — the same material with search,
   navigation and a line-by-line breakdown of the strategies.
 - [bol-van/zapret2](https://github.com/bol-van/zapret2) — the `winws2` engine and the
   [official manual](https://github.com/bol-van/zapret2/blob/master/docs/manual.en.md).
 - [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) — working
-  strategies and [tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy).
+  strategies, five fake packets (MIT, see [§5](#5-built-in-strategies)) and
+  [tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy).
+- [Lucide](https://lucide.dev) — the line icons on the buttons (ISC).
 - [RaccoonLaptop/ZapretUI](https://github.com/RaccoonLaptop/ZapretUI) — the project that started the idea
   of making a graphical shell.
 - [hyperion-cs/dpi-checkers](https://github.com/hyperion-cs/dpi-checkers) — the volume-limit detection

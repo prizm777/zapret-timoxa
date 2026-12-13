@@ -75,9 +75,9 @@ public sealed partial class MainViewModel : ObservableObject
         OpenLinkCommand = new RelayCommand(p => { if (p is string url && url.Length > 0) OpenUrl(url); });
 
         NewHostlistCommand = new RelayCommand(_ => NewHostlist());
-        DeleteHostlistCommand = new RelayCommand(_ => DeleteHostlist(), _ => SelectedHostlist is not null);
-        SaveHostlistCommand = new RelayCommand(_ => SaveHostlist(), _ => SelectedHostlist is not null);
-        AddDomainCommand = new RelayCommand(_ => AddDomain(), _ => SelectedHostlist is not null);
+        DeleteHostlistCommand = new RelayCommand(_ => DeleteHostlist(), _ => SelectedHostlist is not null && !IsEditingHmsList);
+        SaveHostlistCommand = new RelayCommand(_ => SaveHostlist(), _ => SelectedHostlist is not null || IsEditingHmsList);
+        AddDomainCommand = new RelayCommand(_ => AddDomain(), _ => SelectedHostlist is not null || IsEditingHmsList);
 
         ApplyStrategyCommand = new RelayCommand(async _ => await ApplyStrategyAsync(),
                                                 _ => IsStrategyChangePending && !IsUpdating);
@@ -136,6 +136,7 @@ public sealed partial class MainViewModel : ObservableObject
         CheckTelegramProxyCommand = new RelayCommand(async _ => await CheckTelegramProxyAsync(),
                                                      _ => !_isCheckingTgProxy);
         OpenAppReleaseCommand = new RelayCommand(_ => OpenUrl(_appLatestUrl));
+        InitAppUpdateCommands();
 
         // ---- custom targets (Диагностика tab) ----
         AddTargetCommand = new RelayCommand(_ => OpenTargetPopup(null));
@@ -168,8 +169,8 @@ public sealed partial class MainViewModel : ObservableObject
             Interval = TimeSpan.FromSeconds(1.5)
         };
         _ramTimer.Tick += (_, _) => UpdateRamUsage();
-        _ramTimer.Start();
-        UpdateRamUsage();
+        // Started by SetRamMonitorActive when a window is on screen: nobody reads the RAM widget from the
+        // tray, and each tick queries two processes.
 
         _gameOptimizer = new GameOptimizerService(
             () => Settings.NotificationsEnabled,
@@ -363,6 +364,20 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Run the RAM widget's timer only while a window shows it.</summary>
+    public void SetRamMonitorActive(bool active)
+    {
+        OnUi(() =>
+        {
+            if (active)
+            {
+                UpdateRamUsage();
+                if (!_ramTimer.IsEnabled) _ramTimer.Start();
+            }
+            else _ramTimer.Stop();
+        });
+    }
+
     private static string FormatBytes(long bytes)
     {
         if (bytes <= 0) return "0 МБ";
@@ -426,36 +441,72 @@ public sealed partial class MainViewModel : ObservableObject
 
         EngineVersion = _updater.InstalledVersion ?? Loc.T("не установлен");
 
-        // A missing/incomplete engine must be resolved before anything can run → await (it downloads).
-        // A routine "is there a newer engine?" check when the engine is already present runs in the
-        // BACKGROUND so a slow or blocked GitHub request never delays the rest of startup — EXCEPT when
-        // we're about to auto-start the engine, where the old await ordering is kept so an install can't
-        // churn the launch (CheckAndUpdateAsync would otherwise stop→update→restart it mid-startup).
-        // Start engine immediately if installed and requested — never delay startup by waiting for network!
-        if (Settings.AutostartEngine && CanStart && SelectedPreset is not null && _updater.IsEngineInstalled)
+        // Start the engine at once when it is installed and asked for — never make the user wait for the
+        // network before the bypass is up.
+        bool startedEarly = false;
+        if ((Settings.AutostartEngine || StartEngineOnLaunch) && CanStart && SelectedPreset is not null
+            && _updater.IsEngineInstalled && _updater.IsEngineComplete)
+        {
+            Start();
+            startedEarly = true;
+        }
+
+        // Installing writes under Program Files, which needs administrator's rights. The app always has
+        // them; only the headless harness runs without, and it never needs an engine.
+        if (Environment.IsPrivilegedProcess)
+        {
+            // Defender exclusions & firewall rules so WinDivert is not blocked — once per exe, in the
+            // background (see AppSettings.ExclusionsAppliedFor).
+            _ = Task.Run(EnsureExclusionsOnceAsync);
+
+            // A missing/incomplete engine must be resolved before anything can run → await (it downloads).
+            // A routine "is there a newer engine?" check when the engine is already present runs in the
+            // BACKGROUND so a slow or blocked GitHub request never delays the rest of startup. A copy carried
+            // over from the profile is checked whatever the setting says: it is meant to be replaced.
+            if (!_updater.IsEngineInstalled || !_updater.IsEngineComplete)
+            {
+                await CheckAndUpdateAsync();
+                AdoptLegacyEngineIfNeeded();
+            }
+            else if (Settings.AutoUpdateEngine || _updater.IsCopiedEngine)
+                _ = CheckAndUpdateAsync();
+
+            _ = Task.Run(() => LegacyCleanup.Run(_updater));
+        }
+
+        if (!startedEarly && (Settings.AutostartEngine || StartEngineOnLaunch) && CanStart && SelectedPreset is not null && !IsRunning)
             Start();
 
-        // Automatically ensure Defender exclusions & firewall rules are in place so WinDivert is not blocked
-        _ = Task.Run(async () =>
-        {
-            try { await _exclusions.ApplyAsync(); }
-            catch { }
-        });
+        StartAppUpdateChecks(); // now and every 6 h: a newer release is offered with a one-click «Обновить»
+    }
 
-        // A missing/incomplete engine must be resolved before anything can run → await (it downloads).
-        // Otherwise, the routine update check runs strictly in the background.
-        if (!_updater.IsEngineInstalled || !_updater.IsEngineComplete)
+    /// <summary>Apply the Defender/firewall exclusions when this exe (path + version) has not had them yet.
+    /// They survive restarts, so re-running PowerShell on every launch only cost memory and time.</summary>
+    private async Task EnsureExclusionsOnceAsync()
+    {
+        try
         {
-            await CheckAndUpdateAsync();
-            if (Settings.AutostartEngine && CanStart && SelectedPreset is not null && !IsRunning)
-                Start();
+            string key = $"{Environment.ProcessPath}|{UpdaterService.AppVersion}";
+            if (string.Equals(Settings.ExclusionsAppliedFor, key, StringComparison.OrdinalIgnoreCase)) return;
+            var result = await _exclusions.ApplyAsync();
+            if (result.AllOk)
+                OnUi(() => { Settings.ExclusionsAppliedFor = key; _settingsSvc.Save(); });
         }
-        else if (Settings.AutoUpdateEngine)
-        {
-            _ = CheckAndUpdateAsync();
-        }
+        catch { /* best-effort: the button on the settings page does the same by hand */ }
+    }
 
-        _ = CheckAppUpdateAsync(); // notify (don't block startup) if a newer ZapretUI release exists
+    /// <summary>First launch after the move to Program Files with the download failed: carry the engine over
+    /// from the profile rather than leave the user without a bypass. It is replaced by a verified download at
+    /// the next chance.</summary>
+    private void AdoptLegacyEngineIfNeeded()
+    {
+        if (_updater.IsEngineInstalled || !_updater.AdoptLegacyEngine()) return;
+        EngineVersion = _updater.InstalledVersion ?? "—";
+        UpdateStatus = Loc.T("Движок перенесён из старой папки — скачать новый не удалось. Он будет заменён " +
+                             "проверенной загрузкой при следующей возможности.");
+        AppendLog(UpdateStatus);
+        OnPropertyChanged(nameof(CanStart));
+        RaiseCommandStates();
     }
 
     // ---- helpers -----------------------------------------------------------
